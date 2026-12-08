@@ -5,8 +5,10 @@ import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.hisab.app.HisabApp
@@ -31,14 +33,11 @@ class CloudSyncWorker(
 
     companion object {
         private const val WORK_NAME = "hisab_cloud_sync"
+        private const val IMMEDIATE_WORK_NAME = "hisab_cloud_sync_immediate"
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<CloudSyncWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-                )
+                .setConstraints(networkConstraints())
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
@@ -46,5 +45,20 @@ class CloudSyncWorker(
                 request
             )
         }
+
+        fun enqueueImmediate(context: Context) {
+            val request = OneTimeWorkRequestBuilder<CloudSyncWorker>()
+                .setConstraints(networkConstraints())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                IMMEDIATE_WORK_NAME,
+                ExistingWorkPolicy.KEEP,
+                request
+            )
+        }
+
+        private fun networkConstraints() = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
     }
 }

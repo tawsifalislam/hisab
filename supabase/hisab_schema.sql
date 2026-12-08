@@ -2,6 +2,7 @@
 -- Never add a plaintext PIN column to this schema.
 -- Configure Auth to use token-based email OTP templates,
 -- and disable secure email change so only the new recovery address needs verification.
+-- Disable email signup confirmation so registration returns a session immediately.
 -- Login also asks for the recovery email; do not expose emails through a public phone lookup.
 
 create table if not exists public.app_users (

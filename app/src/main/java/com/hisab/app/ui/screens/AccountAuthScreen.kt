@@ -30,10 +30,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import android.util.Log
 import com.hisab.app.HisabApp
+import com.hisab.app.data.repository.AccountAuthException
 import com.hisab.app.data.repository.AccountSession
 import com.hisab.app.data.repository.RestoreSnapshot
 import com.hisab.app.ui.theme.Cream
 import com.hisab.app.ui.theme.DarkTeal
+import com.hisab.app.worker.CloudSyncWorker
 import kotlinx.coroutines.launch
 
 @Composable
@@ -61,6 +63,8 @@ fun AccountAuthScreen(
             message = ""
             try {
                 action()
+            } catch (error: AccountAuthException) {
+                message = error.message ?: "অ্যাকাউন্টে প্রবেশ করা যায়নি।"
             } catch (error: Exception) {
                 Log.e("AccountAuthScreen", "Account operation failed: ${error::class.simpleName}")
                 message = "অনুরোধটি সম্পন্ন হয়নি। ইন্টারনেট, নম্বর, পিন বা ইমেইল যাচাই করে আবার চেষ্টা করুন।"
@@ -96,7 +100,7 @@ fun AccountAuthScreen(
         ) {
             Text(
                 text = when (mode) {
-                    "register", "register_code" -> "নতুন অ্যাকাউন্ট"
+                    "register" -> "নতুন অ্যাকাউন্ট"
                     "recovery", "recovery_code" -> "পিন পুনরুদ্ধার"
                     "restore" -> "ক্লাউডের হিসাব পুনরুদ্ধার"
                     else -> "হিসাবে লগইন"
@@ -119,43 +123,15 @@ fun AccountAuthScreen(
                             message = "দুটি পিন মেলেনি।"
                         } else {
                             withProgress {
-                                app.authRepository.register(name, mobile, email, pin)
-                                mode = "register_code"
-                                message = "ইমেইলে পাঠানো ৬ সংখ্যার কোড লিখুন।"
+                                val account = app.authRepository.register(name, mobile, email, pin)
+                                app.cloudSyncRepository.claimLegacyLocalData(account.userId)
+                                app.setAccountReady(account.userId, true)
+                                CloudSyncWorker.enqueueImmediate(app)
+                                onAuthenticated(account)
                             }
                         }
                     }
                     TextButton(onClick = { mode = "login"; message = "" }) { Text("আগে থেকেই অ্যাকাউন্ট আছে? লগইন") }
-                }
-                "register_code" -> {
-                    Text("পুনরুদ্ধারের ইমেইলে পাঠানো ৬ সংখ্যার কোড লিখুন।")
-                    AuthField(code, { code = it }, "যাচাইকরণ কোড", KeyboardType.Number)
-                    PrimaryAction("ইমেইল যাচাই করুন", loading) {
-                        withProgress {
-                            app.authRepository.verifyRegistrationEmail(email, code)
-                            val account = app.authRepository.currentSession()
-                                ?: error("No active session after registration")
-                            restoreFor = account
-                            mode = "register_upload"
-                            app.cloudSyncRepository.claimLegacyLocalData(account.userId)
-                            app.cloudSyncRepository.uploadLocal(account.userId)
-                            app.setAccountReady(account.userId, true)
-                            onAuthenticated(account)
-                        }
-                    }
-                }
-                "register_upload" -> {
-                    Text("নতুন অ্যাকাউন্টে ফোনের আগের হিসাব নিরাপদে ক্লাউডে পাঠাতে হবে। ফোনের তথ্য মুছে ফেলা হবে না।")
-                    PrimaryAction("আগের হিসাব ক্লাউডে পাঠান", loading) {
-                        withProgress {
-                            val account = restoreFor ?: app.authRepository.currentSession()
-                                ?: error("No active registration session")
-                            app.cloudSyncRepository.claimLegacyLocalData(account.userId)
-                            app.cloudSyncRepository.uploadLocal(account.userId)
-                            app.setAccountReady(account.userId, true)
-                            onAuthenticated(account)
-                        }
-                    }
                 }
                 "recovery" -> {
                     AuthField(mobile, { mobile = it }, "মোবাইল নম্বর (০১XXXXXXXXX)", KeyboardType.Phone)

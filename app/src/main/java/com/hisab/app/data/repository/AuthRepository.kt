@@ -18,6 +18,8 @@ data class AccountSession(
     val recoveryEmail: String
 )
 
+class AccountAuthException(message: String) : IllegalStateException(message)
+
 class AuthRepository(private val supabase: SupabaseClient) {
     fun currentRecoveryEmail(): String = supabase.auth.currentUserOrNull()?.email.orEmpty()
 
@@ -38,7 +40,7 @@ class AuthRepository(private val supabase: SupabaseClient) {
         )
     }
 
-    suspend fun register(name: String, mobile: String, recoveryEmail: String, pin: String) {
+    suspend fun register(name: String, mobile: String, recoveryEmail: String, pin: String): AccountSession {
         require(isValidMobile(mobile)) { "সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন।" }
         require(isValidPin(pin)) { "৪ সংখ্যার পিন দিন।" }
         require(name.trim().isNotEmpty()) { "আপনার নাম লিখুন।" }
@@ -53,13 +55,8 @@ class AuthRepository(private val supabase: SupabaseClient) {
                 put("recovery_email", recoveryEmail.trim().lowercase())
             }
         }
-    }
-
-    suspend fun verifyRegistrationEmail(email: String, code: String) {
-        supabase.auth.verifyEmailOtp(
-            type = OtpType.Email.SIGNUP,
-            email = email.trim().lowercase(),
-            token = asciiDigits(code).trim()
+        return currentSession() ?: throw AccountAuthException(
+            "অ্যাকাউন্ট তৈরি হয়েছে, কিন্তু সেশন পাওয়া যায়নি। Supabase Auth-এ Email confirmations বন্ধ করুন।"
         )
     }
 
