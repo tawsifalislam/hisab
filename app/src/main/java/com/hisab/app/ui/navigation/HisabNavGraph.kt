@@ -1,0 +1,262 @@
+package com.hisab.app.ui.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.hisab.app.HisabApp
+import com.hisab.app.ui.screens.BulkTagadaScreen
+import com.hisab.app.ui.screens.CashReconciliationScreen
+import com.hisab.app.ui.screens.CustomerDetailScreen
+import com.hisab.app.ui.screens.CustomerListScreen
+import com.hisab.app.ui.screens.DailyReportScreen
+import com.hisab.app.ui.screens.ExpenseScreen
+import com.hisab.app.ui.screens.HalkhataScreen
+import com.hisab.app.ui.screens.HomeScreen
+import com.hisab.app.ui.screens.RemindersScreen
+import com.hisab.app.ui.screens.SalesScreen
+import com.hisab.app.ui.screens.SettingsScreen
+import com.hisab.app.ui.screens.SupplierDetailScreen
+import com.hisab.app.ui.screens.SupplierListScreen
+import com.hisab.app.ui.viewmodel.BulkTagadaViewModel
+import com.hisab.app.ui.viewmodel.CashReconciliationViewModel
+import com.hisab.app.ui.viewmodel.CustomerDetailViewModel
+import com.hisab.app.ui.viewmodel.CustomerListViewModel
+import com.hisab.app.ui.viewmodel.DailyReportViewModel
+import com.hisab.app.ui.viewmodel.ExpenseViewModel
+import com.hisab.app.ui.viewmodel.HalkhataViewModel
+import com.hisab.app.ui.viewmodel.HisabViewModelFactory
+import com.hisab.app.ui.viewmodel.HomeViewModel
+import com.hisab.app.ui.viewmodel.RemindersViewModel
+import com.hisab.app.ui.viewmodel.SalesViewModel
+import com.hisab.app.ui.viewmodel.SettingsViewModel
+import com.hisab.app.ui.viewmodel.SupplierDetailViewModel
+import com.hisab.app.ui.viewmodel.SupplierListViewModel
+
+object Routes {
+    const val HOME = "home"
+    const val SALES = "sales"
+    const val EXPENSES = "expenses"
+    const val BAKI_LIST = "baki_list"
+    const val CUSTOMER_DETAIL = "customer_detail/{customerId}"
+    const val DENA_LIST = "dena_list"
+    const val SUPPLIER_DETAIL = "supplier_detail/{supplierId}"
+    const val DAILY_REPORT = "daily_report"
+    const val CASH_RECONCILIATION = "cash_reconciliation"
+    const val REMINDERS = "reminders"
+    const val BULK_TAGADA = "bulk_tagada"
+    const val HALKHATA = "halkhata"
+    const val SETTINGS = "settings"
+
+    fun customerDetail(id: Long) = "customer_detail/$id"
+    fun supplierDetail(id: Long) = "supplier_detail/$id"
+}
+
+@Composable
+fun HisabNavGraph(
+    app: HisabApp,
+    openRemindersOnLaunch: Boolean = false
+) {
+    val navController = rememberNavController()
+    val startDestination = if (openRemindersOnLaunch) Routes.REMINDERS else Routes.HOME
+
+    NavHost(
+        navController = navController,
+        startDestination = startDestination
+    ) {
+        composable(Routes.HOME) {
+            val vm: HomeViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val state by vm.uiState.collectAsState()
+            HomeScreen(
+                uiState = state,
+                onNavigateSales = { navController.navigate(Routes.SALES) },
+                onNavigateExpenses = { navController.navigate(Routes.EXPENSES) },
+                onNavigateBaki = { navController.navigate(Routes.BAKI_LIST) },
+                onNavigateDena = { navController.navigate(Routes.DENA_LIST) },
+                onNavigateDailyReport = { navController.navigate(Routes.DAILY_REPORT) },
+                onNavigateCashReconciliation = { navController.navigate(Routes.CASH_RECONCILIATION) },
+                onNavigateReminders = { navController.navigate(Routes.REMINDERS) },
+                onNavigateHalkhata = { navController.navigate(Routes.HALKHATA) },
+                onNavigateSettings = { navController.navigate(Routes.SETTINGS) }
+            )
+        }
+
+        composable(Routes.SALES) {
+            val vm: SalesViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val state by vm.uiState.collectAsState()
+            SalesScreen(
+                uiState = state,
+                onBack = { navController.popBackStack() },
+                onAddSale = vm::addSale,
+                onQuickAddCustomer = vm::quickAddCustomer,
+                onDeleteSale = vm::deleteSale
+            )
+        }
+
+        composable(Routes.EXPENSES) {
+            val vm: ExpenseViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val list by vm.expenses.collectAsState()
+            ExpenseScreen(
+                expenses = list,
+                onBack = { navController.popBackStack() },
+                onAddExpense = vm::addExpense,
+                onDeleteExpense = vm::deleteExpense
+            )
+        }
+
+        composable(Routes.BAKI_LIST) {
+            val vm: CustomerListViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val state by vm.uiState.collectAsState()
+            CustomerListScreen(
+                uiState = state,
+                onBack = { navController.popBackStack() },
+                onSearchQueryChange = vm::onSearchQueryChange,
+                onVillageSelected = vm::onVillageSelected,
+                onAddCustomer = { name, phone, village -> vm.addCustomer(name, phone, village) },
+                onCustomerClick = { id -> navController.navigate(Routes.customerDetail(id)) },
+                onBulkTagadaClick = { navController.navigate(Routes.BULK_TAGADA) },
+                findMatchingCustomer = vm::findMatchingCustomer,
+                onSaveVoiceEntry = vm::saveVoiceEntry
+            )
+        }
+
+        composable(
+            route = Routes.CUSTOMER_DETAIL,
+            arguments = listOf(navArgument("customerId") { type = NavType.LongType })
+        ) { backStackEntry ->
+            val customerId = backStackEntry.arguments?.getLong("customerId") ?: -1L
+            val vm: CustomerDetailViewModel = viewModel(factory = HisabViewModelFactory(app, customerId))
+            val state by vm.uiState.collectAsState()
+            CustomerDetailScreen(
+                uiState = state,
+                onBack = { navController.popBackStack() },
+                onSearchQueryChange = vm::onSearchQueryChange,
+                onMonthSelected = vm::onMonthSelected,
+                onAddEntry = vm::addEntry,
+                onUpdateEntry = vm::updateEntry,
+                onDeleteEntry = vm::deleteEntry,
+                onUpdateCustomer = vm::updateCustomer,
+                onDeleteCustomer = { cust ->
+                    vm.deleteCustomer(cust) { navController.popBackStack() }
+                }
+            )
+        }
+
+        composable(Routes.DENA_LIST) {
+            val vm: SupplierListViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val state by vm.uiState.collectAsState()
+            SupplierListScreen(
+                uiState = state,
+                onBack = { navController.popBackStack() },
+                onSearchQueryChange = vm::onSearchQueryChange,
+                onAddSupplier = { name, phone, village -> vm.addSupplier(name, phone, village) },
+                onSupplierClick = { id -> navController.navigate(Routes.supplierDetail(id)) }
+            )
+        }
+
+        composable(
+            route = Routes.SUPPLIER_DETAIL,
+            arguments = listOf(navArgument("supplierId") { type = NavType.LongType })
+        ) { backStackEntry ->
+            val supplierId = backStackEntry.arguments?.getLong("supplierId") ?: -1L
+            val vm: SupplierDetailViewModel = viewModel(factory = HisabViewModelFactory(app, supplierId))
+            val state by vm.uiState.collectAsState()
+            SupplierDetailScreen(
+                uiState = state,
+                onBack = { navController.popBackStack() },
+                onSearchQueryChange = vm::onSearchQueryChange,
+                onAddEntry = vm::addEntry,
+                onUpdateEntry = vm::updateEntry,
+                onDeleteEntry = vm::deleteEntry,
+                onUpdateSupplier = vm::updateSupplier,
+                onDeleteSupplier = { sup ->
+                    vm.deleteSupplier(sup) { navController.popBackStack() }
+                }
+            )
+        }
+
+        composable(Routes.DAILY_REPORT) {
+            val vm: DailyReportViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val state by vm.uiState.collectAsState()
+            DailyReportScreen(
+                uiState = state,
+                onBack = { navController.popBackStack() },
+                onDateSelected = vm::selectDate
+            )
+        }
+
+        composable(Routes.CASH_RECONCILIATION) {
+            val vm: CashReconciliationViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val state by vm.uiState.collectAsState()
+            CashReconciliationScreen(
+                uiState = state,
+                onBack = { navController.popBackStack() },
+                onDateSelected = vm::selectDate,
+                onSaveSession = vm::saveSession
+            )
+        }
+
+        composable(Routes.REMINDERS) {
+            val vm: RemindersViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val state by vm.uiState.collectAsState()
+            RemindersScreen(
+                uiState = state,
+                onBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Routes.HOME) { popUpTo(Routes.REMINDERS) { inclusive = true } }
+                    }
+                },
+                onCustomerClick = { id -> navController.navigate(Routes.customerDetail(id)) },
+                onBulkTagadaClick = { navController.navigate(Routes.BULK_TAGADA) }
+            )
+        }
+
+        composable(Routes.BULK_TAGADA) {
+            val vm: BulkTagadaViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val state by vm.uiState.collectAsState()
+            BulkTagadaScreen(
+                uiState = state,
+                onBack = { navController.popBackStack() },
+                onCustomerClick = { id -> navController.navigate(Routes.customerDetail(id)) },
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) }
+            )
+        }
+
+        composable(Routes.HALKHATA) {
+            val vm: HalkhataViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val state by vm.uiState.collectAsState()
+            HalkhataScreen(
+                uiState = state,
+                onBack = { navController.popBackStack() },
+                onSetDate = vm::setEventDate,
+                onSetDiscountPercent = vm::setDiscountPercent,
+                onSetCarryForward = vm::setCarryForward,
+                onSetNote = vm::setNote,
+                onSetInviteGroup = vm::setInviteGroup,
+                onSetSelectedVillage = vm::setSelectedVillage,
+                onSetInvitationTemplate = vm::setInvitationTemplate,
+                onSetSelectedDesign = vm::setSelectedDesign,
+                onSetCardInvitationText = vm::setCardInvitationText,
+                onSaveEvent = vm::saveEventAndTemplate,
+                onSettleCustomer = vm::settleCustomerWithDiscount,
+                onWaiveCustomer = vm::waiveCustomerBaki
+            )
+        }
+
+        composable(Routes.SETTINGS) {
+            val vm: SettingsViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val settings by vm.settings.collectAsState()
+            SettingsScreen(
+                settings = settings,
+                onBack = { navController.popBackStack() },
+                onSaveShopAndTemplates = vm::saveShopAndTemplates,
+                onSetPin = vm::setPin
+            )
+        }
+    }
+}

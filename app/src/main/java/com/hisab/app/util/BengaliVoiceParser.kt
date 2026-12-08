@@ -1,0 +1,221 @@
+package com.hisab.app.util
+
+import com.hisab.app.data.local.entity.EntryType
+
+data class ParsedVoiceEntry(
+    val rawText: String,
+    val name: String,
+    val village: String,
+    val amount: Double?,
+    val type: EntryType
+)
+
+object BengaliVoiceParser {
+    private val UNITS = mapOf(
+        "শূন্য" to 0, "এক" to 1, "একা" to 1, "দুই" to 2, "দু" to 2, "তিন" to 3,
+        "চার" to 4, "পাঁচ" to 5, "ছয়" to 6, "ছয়" to 6, "সাত" to 7, "আট" to 8,
+        "নয়" to 9, "নয়" to 9, "দশ" to 10, "এগারো" to 11, "এগার" to 11,
+        "বারো" to 12, "বার" to 12, "তেরো" to 13, "তের" to 13, "চৌদ্দ" to 14,
+        "পনেরো" to 15, "পনের" to 15, "ষোলো" to 16, "ষোল" to 16, "সতেরো" to 17,
+        "সতের" to 17, "আঠারো" to 18, "আঠার" to 18, "উনিশ" to 19, "বিশ" to 20,
+        "কুড়ি" to 20, "একুশ" to 21, "বাইশ" to 22, "তেইশ" to 23, "চব্বিশ" to 24,
+        "পঁচিশ" to 25, "ছাব্বিশ" to 26, "সাতাশ" to 27, "আটাশ" to 28, "ঊনত্রিশ" to 29,
+        "ত্রিশ" to 30, "একত্রিশ" to 31, "বত্রিশ" to 32, "তেত্রিশ" to 33, "চৌত্রিশ" to 34,
+        "পঁয়ত্রিশ" to 35, "পয়ত্রিশ" to 35, "ছত্রিশ" to 36, "সাঁইত্রিশ" to 37, "আটত্রিশ" to 38,
+        "ঊনচল্লিশ" to 39, "চল্লিশ" to 40, "একচল্লিশ" to 41, "বিয়াল্লিশ" to 42,
+        "তেতাল্লিশ" to 43, "চুয়াল্লিশ" to 44, "পঁয়তাল্লিশ" to 45, "পয়তাল্লিশ" to 45,
+        "ছেচল্লিশ" to 46, "সাতচল্লিশ" to 47, "আটচল্লিশ" to 48, "ঊনপঞ্চাশ" to 49,
+        "পঞ্চাশ" to 50, "একান্ন" to 51, "বাহান্ন" to 52, "তিপ্পান্ন" to 53,
+        "চুয়ান্ন" to 54, "পঞ্চান্ন" to 55, "ছাপ্পান্ন" to 56, "সাতান্ন" to 57,
+        "আটান্ন" to 58, "ঊনষাট" to 59, "ষাট" to 60, "একষট্টি" to 61, "বাষট্টি" to 62,
+        "তেষট্টি" to 63, "চৌষট্টি" to 64, "পঁয়ষট্টি" to 65, "ছয়ষট্টি" to 66,
+        "সাতষট্টি" to 67, "আটষট্টি" to 68, "ঊনসত্তর" to 69, "সত্তর" to 70,
+        "একাত্তর" to 71, "বাহাত্তর" to 72, "তিয়াত্তর" to 73, "চুয়াত্তর" to 74,
+        "পঁচাত্তর" to 75, "ছিয়াত্তর" to 76, "সাতাত্তর" to 77, "আটাত্তর" to 78,
+        "ঊনআশি" to 79, "আশি" to 80, "একাশি" to 81, "বিরাশি" to 82, "তিরাশি" to 83,
+        "চুরাশি" to 84, "পঁচাশি" to 85, "ছিয়াশি" to 86, "সাতাশি" to 87,
+        "আটাশি" to 88, "ঊননব্বই" to 89, "নব্বই" to 90, "একানব্বই" to 91,
+        "বিরানব্বই" to 92, "তিরানব্বই" to 93, "চুরানব্বই" to 94, "পঁচানব্বই" to 95,
+        "ছিয়ানব্বই" to 96, "সাতানব্বই" to 97, "আটানব্বই" to 98, "নিরানব্বই" to 99
+    )
+
+    private val COMPOUND_HUNDREDS = mapOf(
+        "একশো" to 100, "একশ" to 100, "একশত" to 100,
+        "দুইশো" to 200, "দুইশ" to 200, "দুশো" to 200, "দুশ" to 200,
+        "তিনশো" to 300, "তিনশ" to 300,
+        "চারশো" to 400, "চারশ" to 400,
+        "পাঁচশো" to 500, "পাঁচশ" to 500,
+        "ছয়শো" to 600, "ছয়শো" to 600, "ছয়শ" to 600, "ছয়শ" to 600,
+        "সাতশো" to 700, "সাতশ" to 700,
+        "আটশো" to 800, "আটশ" to 800,
+        "নয়শো" to 900, "নয়শো" to 900, "নয়শ" to 900, "নয়শ" to 900,
+        "দেড়শো" to 150, "দেড়শ" to 150, "দেড়শো" to 150, "দেড়শ" to 150,
+        "আড়াইশো" to 250, "আড়াইশ" to 250, "আড়াইশো" to 250, "আড়াইশ" to 250
+    )
+
+    private val NOISE_WORDS = setOf(
+        "টাকা", "টাকার", "বাকি", "জমা", "নগদ", "দিয়েছে", "দিয়েছে", "নিয়েছে", "নিয়েছে",
+        "হিসেবে", "হিসাবে", "পেয়েছি", "পেয়েছি", "দিলাম", "দিয়েছি", "হলো", "হল", "রয়েছে", "আছে"
+    )
+
+    fun parse(rawInput: String): ParsedVoiceEntry {
+        val normalized = rawInput.trim()
+        val lower = normalized.lowercase()
+
+        val type = if (lower.contains("জমা") || lower.contains("পরিশোধ") || lower.contains("আদায়") || lower.contains("আদায়")) {
+            EntryType.JOMA
+        } else {
+            EntryType.BAKI
+        }
+
+        val amountResult = extractAmount(normalized)
+        val textWithoutAmountAndType = removeAmountAndKeywords(normalized, amountResult.matchedTokens)
+
+        val commaParts = textWithoutAmountAndType
+            .split(",", "।", ";", "|")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+
+        val (name, village) = when {
+            commaParts.size >= 2 -> commaParts[0] to commaParts[1]
+            commaParts.size == 1 -> {
+                val words = commaParts[0].split(Regex("\\s+")).filter { it.isNotBlank() }
+                if (words.size >= 2) {
+                    words.first() to words.drop(1).joinToString(" ")
+                } else {
+                    commaParts[0] to ""
+                }
+            }
+            else -> "" to ""
+        }
+
+        return ParsedVoiceEntry(
+            rawText = normalized,
+            name = name,
+            village = village,
+            amount = amountResult.amount,
+            type = type
+        )
+    }
+
+    private data class AmountParseResult(
+        val amount: Double?,
+        val matchedTokens: Set<Int>
+    )
+
+    private fun extractAmount(text: String): AmountParseResult {
+        val tokens = text.split(Regex("[\\s,।]+")).filter { it.isNotBlank() }
+        val matched = mutableSetOf<Int>()
+
+        // First look for explicit numeric digits (Bengali or ASCII)
+        for ((index, token) in tokens.withIndex()) {
+            val cleaned = BengaliFormat.fromBengaliDigits(token).replace("৳", "").trim()
+            val num = cleaned.toDoubleOrNull()
+            if (num != null && num > 0) {
+                matched.add(index)
+                // Check if next word is হাজার / লাখ / শত
+                val next = tokens.getOrNull(index + 1)
+                val multiplier = when (next) {
+                    "শো", "শ", "শত" -> 100.0
+                    "হাজার" -> 1000.0
+                    "লাখ", "লক্ষ" -> 100000.0
+                    else -> 1.0
+                }
+                if (multiplier > 1.0) matched.add(index + 1)
+                return AmountParseResult(num * multiplier, matched)
+            }
+        }
+
+        // Otherwise parse Bengali number words
+        var total = 0.0
+        var current = 0.0
+        var hasHalfPrefix = false
+        var foundAny = false
+
+        for ((index, rawToken) in tokens.withIndex()) {
+            val token = rawToken.trim()
+            when {
+                COMPOUND_HUNDREDS.containsKey(token) -> {
+                    current += COMPOUND_HUNDREDS.getValue(token)
+                    if (hasHalfPrefix) {
+                        current += 50.0
+                        hasHalfPrefix = false
+                    }
+                    matched.add(index)
+                    foundAny = true
+                }
+                UNITS.containsKey(token) -> {
+                    current += UNITS.getValue(token)
+                    matched.add(index)
+                    foundAny = true
+                }
+                token == "দেড়" || token == "দেড়" -> {
+                    current += 1.5
+                    matched.add(index)
+                    foundAny = true
+                }
+                token == "আড়াই" || token == "আড়াই" -> {
+                    current += 2.5
+                    matched.add(index)
+                    foundAny = true
+                }
+                token == "সাড়ে" || token == "সাড়ে" -> {
+                    hasHalfPrefix = true
+                    matched.add(index)
+                }
+                token == "শো" || token == "শ" || token == "শত" -> {
+                    val base = if (current == 0.0) 1.0 else current
+                    val adj = if (hasHalfPrefix) base + 0.5 else base
+                    current = adj * 100.0
+                    hasHalfPrefix = false
+                    matched.add(index)
+                    foundAny = true
+                }
+                token == "হাজার" -> {
+                    val base = if (current == 0.0) 1.0 else current
+                    val adj = if (hasHalfPrefix) base + 0.5 else base
+                    total += adj * 1000.0
+                    current = 0.0
+                    hasHalfPrefix = false
+                    matched.add(index)
+                    foundAny = true
+                }
+                token == "লাখ" || token == "লক্ষ" -> {
+                    val base = if (current == 0.0) 1.0 else current
+                    val adj = if (hasHalfPrefix) base + 0.5 else base
+                    total += adj * 100000.0
+                    current = 0.0
+                    hasHalfPrefix = false
+                    matched.add(index)
+                    foundAny = true
+                }
+            }
+        }
+
+        val finalAmount = if (foundAny) total + current else null
+        return AmountParseResult(finalAmount?.takeIf { it > 0 }, matched)
+    }
+
+    private fun removeAmountAndKeywords(text: String, amountTokens: Set<Int>): String {
+        val cleaned = StringBuilder()
+        val commaSegments = text.split(",", "।", ";", "|")
+        val rawTokens = text.split(Regex("[\\s,।;|]+")).filter { it.isNotBlank() }
+        val amountWords = amountTokens.mapNotNull { rawTokens.getOrNull(it) }.toSet()
+
+        for ((segIdx, segment) in commaSegments.withIndex()) {
+            val words = segment.trim().split(Regex("\\s+"))
+                .map { it.trim(',', '।', ';', '|', '!', '?') }
+                .filter { word ->
+                    word.isNotBlank() &&
+                        !NOISE_WORDS.contains(word) &&
+                        !amountWords.contains(word) &&
+                        BengaliFormat.parseAmount(word.replace("৳", "")) == null
+                }
+            if (words.isNotEmpty()) {
+                if (cleaned.isNotEmpty() && segIdx > 0) cleaned.append(", ")
+                cleaned.append(words.joinToString(" "))
+            }
+        }
+        return cleaned.toString().trim()
+    }
+}
