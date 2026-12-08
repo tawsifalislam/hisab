@@ -82,7 +82,8 @@ fun HisabNavGraph(
                 onNavigateCashReconciliation = { navController.navigate(Routes.CASH_RECONCILIATION) },
                 onNavigateReminders = { navController.navigate(Routes.REMINDERS) },
                 onNavigateHalkhata = { navController.navigate(Routes.HALKHATA) },
-                onNavigateSettings = { navController.navigate(Routes.SETTINGS) }
+                onNavigateSettings = { navController.navigate(Routes.SETTINGS) },
+                onSaveVoiceCommand = vm::saveDashboardVoiceCommand
             )
         }
 

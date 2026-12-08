@@ -10,6 +10,21 @@ data class ParsedVoiceEntry(
     val type: EntryType
 )
 
+enum class DashboardVoiceAction(val bengaliLabel: String) {
+    BAKI("বাকি"),
+    SALE("বিক্রি"),
+    EXPENSE("খরচ")
+}
+
+data class DashboardVoiceDraft(
+    val rawText: String,
+    val action: DashboardVoiceAction?,
+    val name: String,
+    val village: String,
+    val amount: Double?,
+    val description: String
+)
+
 object BengaliVoiceParser {
     private val UNITS = mapOf(
         "শূন্য" to 0, "এক" to 1, "একা" to 1, "দুই" to 2, "দু" to 2, "তিন" to 3,
@@ -54,9 +69,41 @@ object BengaliVoiceParser {
     )
 
     private val NOISE_WORDS = setOf(
-        "টাকা", "টাকার", "বাকি", "জমা", "নগদ", "দিয়েছে", "দিয়েছে", "নিয়েছে", "নিয়েছে",
+        "নতুন", "যোগ", "টাকা", "টাকার", "বাকি", "বাকিতে", "জমা", "নগদ", "বিক্রি", "বিক্রয়",
+        "খরচ", "ব্যয়", "দিয়েছে", "দিয়েছে", "নিয়েছে", "নিয়েছে",
         "হিসেবে", "হিসাবে", "পেয়েছি", "পেয়েছি", "দিলাম", "দিয়েছি", "হলো", "হল", "রয়েছে", "আছে"
     )
+
+    fun parseDashboardCommand(rawInput: String): DashboardVoiceDraft {
+        val normalized = rawInput.trim()
+        val lower = normalized.lowercase()
+        val matchedActions = buildList {
+            if (Regex("(^|\\s)বাকি(\\s|$)").containsMatchIn(lower)) add(DashboardVoiceAction.BAKI)
+            if (Regex("(^|\\s)(বিক্রি|বিক্রয়|বেচা)(\\s|$)").containsMatchIn(lower)) add(DashboardVoiceAction.SALE)
+            if (Regex("(^|\\s)(খরচ|ব্যয়|ব্যয়)(\\s|$)").containsMatchIn(lower)) add(DashboardVoiceAction.EXPENSE)
+        }.distinct()
+        val action = matchedActions.singleOrNull()
+        val amountResult = extractAmount(normalized)
+        val remaining = removeAmountAndKeywords(normalized, amountResult.matchedTokens)
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+        val name = if (action == DashboardVoiceAction.BAKI) remaining.firstOrNull().orEmpty() else ""
+        val village = if (action == DashboardVoiceAction.BAKI) {
+            remaining.drop(1).joinToString(" ")
+        } else {
+            ""
+        }
+        val description = if (action == DashboardVoiceAction.BAKI) "" else remaining.joinToString(" ")
+
+        return DashboardVoiceDraft(
+            rawText = normalized,
+            action = action,
+            name = name,
+            village = village,
+            amount = amountResult.amount,
+            description = description
+        )
+    }
 
     fun parse(rawInput: String): ParsedVoiceEntry {
         val normalized = rawInput.trim()
@@ -109,7 +156,9 @@ object BengaliVoiceParser {
 
         // First look for explicit numeric digits (Bengali or ASCII)
         for ((index, token) in tokens.withIndex()) {
-            val cleaned = BengaliFormat.fromBengaliDigits(token).replace("৳", "").trim()
+            val cleaned = BengaliFormat.fromBengaliDigits(token)
+                .replace(Regex("টাকায়|টাকায়|টাকার|টাকা|৳"), "")
+                .trim()
             val num = cleaned.toDoubleOrNull()
             if (num != null && num > 0) {
                 matched.add(index)
