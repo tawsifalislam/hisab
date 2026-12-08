@@ -27,13 +27,14 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -94,6 +95,7 @@ fun CustomerDetailScreen(
 
     var showEntryDialog by remember { mutableStateOf(false) }
     var editingEntry by remember { mutableStateOf<LedgerEntry?>(null) }
+    var newEntryType by remember { mutableStateOf(EntryType.BAKI) }
     var showEditCustomer by remember { mutableStateOf(false) }
     var showDeleteCustomerConfirm by remember { mutableStateOf(false) }
     var showMessageDialog by remember { mutableStateOf(false) }
@@ -119,12 +121,29 @@ fun CustomerDetailScreen(
         },
         floatingActionButton = {
             if (customer != null) {
-                FloatingActionButton(
-                    onClick = { editingEntry = null; showEntryDialog = true },
-                    containerColor = DarkTeal,
-                    contentColor = Color.White
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "লেনদেন যোগ")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            editingEntry = null
+                            newEntryType = EntryType.BAKI
+                            showEntryDialog = true
+                        },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        text = { Text("লেনদেন যোগ") },
+                        containerColor = DarkTeal,
+                        contentColor = Color.White
+                    )
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            editingEntry = null
+                            newEntryType = EntryType.JOMA
+                            showEntryDialog = true
+                        },
+                        icon = { Icon(Icons.Default.Payments, contentDescription = null) },
+                        text = { Text("বাকি জমা") },
+                        containerColor = JomaGreen,
+                        contentColor = Color.White
+                    )
                 }
             }
         }
@@ -297,6 +316,7 @@ fun CustomerDetailScreen(
     if (showEntryDialog) {
         LedgerEntryFormDialog(
             initialEntry = editingEntry,
+            initialType = newEntryType,
             onDismiss = { showEntryDialog = false },
             onSave = { date, type, amount, desc, method ->
                 val existing = editingEntry
@@ -452,11 +472,12 @@ fun CustomerDetailScreen(
 @Composable
 private fun LedgerEntryFormDialog(
     initialEntry: LedgerEntry?,
+    initialType: EntryType,
     onDismiss: () -> Unit,
     onSave: (date: Long, type: EntryType, amount: Double, description: String, paymentMethod: PaymentMethod) -> Unit
 ) {
     var dateMillis by remember { mutableLongStateOf(initialEntry?.date ?: System.currentTimeMillis()) }
-    var type by remember { mutableStateOf(initialEntry?.type ?: EntryType.BAKI) }
+    var type by remember { mutableStateOf(initialEntry?.type ?: initialType) }
     var amountText by remember {
         mutableStateOf(initialEntry?.amount?.let { BengaliFormat.formatNumber(it).replace(",", "") } ?: "")
     }
@@ -480,7 +501,7 @@ private fun LedgerEntryFormDialog(
                     FilterChip(
                         selected = type == EntryType.JOMA,
                         onClick = { type = EntryType.JOMA },
-                        label = { Text("জমা পেলাম") }
+                        label = { Text("বাকি জমা") }
                     )
                 }
 

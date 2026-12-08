@@ -2,8 +2,10 @@ package com.hisab.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hisab.app.data.local.entity.Customer
 import com.hisab.app.data.local.entity.EntryType
 import com.hisab.app.data.local.entity.ExpenseCategory
+import com.hisab.app.data.local.entity.PaymentMethod
 import com.hisab.app.data.repository.CustomerRepository
 import com.hisab.app.data.repository.SaleExpenseRepository
 import com.hisab.app.data.repository.SettingsRepository
@@ -26,7 +28,8 @@ data class HomeUiState(
     val cashInHand: Double = 0.0,
     val totalBaki: Double = 0.0,
     val totalDena: Double = 0.0,
-    val overdueCount: Int = 0
+    val overdueCount: Int = 0,
+    val knownCustomers: List<Customer> = emptyList()
 )
 
 class HomeViewModel(
@@ -54,7 +57,8 @@ class HomeViewModel(
             cashInHand = daily.expectedCash,
             totalBaki = totalBaki,
             totalDena = totalDena,
-            overdueCount = overdueCount
+            overdueCount = overdueCount,
+            knownCustomers = customers.map { it.customer }
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
@@ -78,6 +82,26 @@ class HomeViewModel(
                         date = System.currentTimeMillis(),
                         description = description
                     )
+                    DashboardVoiceAction.BAKI_JOMA -> {
+                        val customerId = draft.matchedCustomerId
+                        if (customerId == null) {
+                            onResult("বাকি জমার জন্য পরিচিত কাস্টমার বেছে নিন।")
+                            return@launch
+                        }
+                        val customer = customerRepository.getCustomerById(customerId)
+                        if (customer == null) {
+                            onResult("এই কাস্টমার আর খাতায় নেই। আবার নির্বাচন করুন।")
+                            return@launch
+                        }
+                        customerRepository.addLedgerEntry(
+                            customerId = customer.id,
+                            date = System.currentTimeMillis(),
+                            type = EntryType.JOMA,
+                            amount = amount,
+                            description = description.ifBlank { "ভয়েসে বাকি জমা" },
+                            paymentMethod = PaymentMethod.CASH
+                        )
+                    }
                     DashboardVoiceAction.SALE -> saleExpenseRepository.addSale(
                         date = System.currentTimeMillis(),
                         amount = amount,

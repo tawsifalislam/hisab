@@ -93,6 +93,8 @@ class CustomerRepository(private val database: HisabDatabase) {
 
     fun observeAllCustomers(): Flow<List<Customer>> = customerDao.observeAll()
 
+    suspend fun getCustomerById(customerId: Long): Customer? = customerDao.getById(customerId)
+
     fun observeTotalBaki(): Flow<Double> {
         return ledgerDao.observeAll().map { entries ->
             entries.sumOf { if (it.type == EntryType.BAKI) it.amount else -it.amount }

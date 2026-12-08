@@ -20,6 +20,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -39,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.hisab.app.data.local.entity.Customer
 import com.hisab.app.util.BengaliFormat
 import com.hisab.app.util.BengaliVoiceParser
 import com.hisab.app.util.DashboardVoiceAction
@@ -47,6 +52,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun DashboardVoiceCommandDialog(
+    knownCustomers: List<Customer>,
     onDismiss: () -> Unit,
     onSave: (
         draft: DashboardVoiceDraft,
@@ -76,7 +82,7 @@ fun DashboardVoiceCommandDialog(
     var stopRequested by remember { mutableStateOf(false) }
 
     fun makeDraft(text: String) {
-        draft = BengaliVoiceParser.parseDashboardCommand(text)
+        draft = BengaliVoiceParser.parseDashboardCommand(text, knownCustomers)
         liveTranscript = text
     }
 
@@ -301,12 +307,16 @@ fun DashboardVoiceCommandDialog(
         } else {
             DashboardVoiceConfirmationDialog(
                 draft = currentDraft,
+                knownCustomers = knownCustomers,
                 errorMessage = errorMessage,
                 isSaving = isSaving,
                 onDismiss = onDismiss,
                 onRetry = ::startListening,
-                onSave = { action, amount, name, village, description ->
-                    val confirmedDraft = currentDraft.copy(action = action)
+                onSave = { action, customerId, amount, name, village, description ->
+                    val confirmedDraft = currentDraft.copy(
+                        action = action,
+                        matchedCustomerId = customerId
+                    )
                     isSaving = true
                     errorMessage = null
                     onSave(confirmedDraft, amount, name, village, description) { error ->
@@ -319,26 +329,35 @@ fun DashboardVoiceCommandDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DashboardVoiceConfirmationDialog(
     draft: DashboardVoiceDraft,
+    knownCustomers: List<Customer>,
     errorMessage: String?,
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
-    onSave: (DashboardVoiceAction, Double, String, String, String) -> Unit
+    onSave: (DashboardVoiceAction, Long?, Double, String, String, String) -> Unit
 ) {
     var action by remember(draft.rawText) { mutableStateOf(draft.action) }
     var name by remember(draft.rawText) { mutableStateOf(draft.name) }
     var village by remember(draft.rawText) { mutableStateOf(draft.village) }
+    var selectedCustomerId by remember(draft.rawText) { mutableStateOf(draft.matchedCustomerId) }
+    var customerMenuExpanded by remember(draft.rawText) { mutableStateOf(false) }
     var amountText by remember(draft.rawText) {
         mutableStateOf(draft.amount?.let { it.toLong().toString() } ?: "")
     }
     var description by remember(draft.rawText) { mutableStateOf(draft.description) }
     var validationError by remember(draft.rawText) { mutableStateOf<String?>(null) }
     val amount = BengaliFormat.parseAmount(amountText)
-    val canSave = action != null && amount != null && amount > 0 &&
-        (action != DashboardVoiceAction.BAKI || (name.isNotBlank() && village.isNotBlank()))
+    val selectedCustomer = knownCustomers.firstOrNull { it.id == selectedCustomerId }
+    val canSave = action != null && amount != null && amount > 0 && when (action) {
+        DashboardVoiceAction.BAKI -> name.isNotBlank() && village.isNotBlank()
+        DashboardVoiceAction.BAKI_JOMA -> selectedCustomer != null
+        DashboardVoiceAction.SALE, DashboardVoiceAction.EXPENSE -> true
+        null -> false
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -353,30 +372,84 @@ private fun DashboardVoiceConfirmationDialog(
                     else "শোনা গেছে: “${draft.rawText}”",
                     style = MaterialTheme.typography.bodySmall
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DashboardVoiceAction.entries.forEach { option ->
-                        FilterChip(
-                            selected = action == option,
-                            onClick = { action = option; validationError = null },
-                            label = { Text(option.bengaliLabel) }
-                        )
+                listOf(
+                    listOf(DashboardVoiceAction.BAKI, DashboardVoiceAction.BAKI_JOMA),
+                    listOf(DashboardVoiceAction.SALE, DashboardVoiceAction.EXPENSE)
+                ).forEach { rowActions ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rowActions.forEach { option ->
+                            FilterChip(
+                                selected = action == option,
+                                onClick = { action = option; validationError = null },
+                                label = { Text(option.bengaliLabel) }
+                            )
+                        }
                     }
                 }
                 if (action == DashboardVoiceAction.BAKI) {
                     OutlinedTextField(
                         value = name,
-                        onValueChange = { name = it; validationError = null },
+                        onValueChange = {
+                            name = it
+                            selectedCustomerId = null
+                            validationError = null
+                        },
                         label = { Text("নাম") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = village,
-                        onValueChange = { village = it; validationError = null },
+                        onValueChange = {
+                            village = it
+                            selectedCustomerId = null
+                            validationError = null
+                        },
                         label = { Text("গ্রাম / এলাকা") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                } else if (action == DashboardVoiceAction.BAKI_JOMA) {
+                    ExposedDropdownMenuBox(
+                        expanded = customerMenuExpanded,
+                        onExpandedChange = { customerMenuExpanded = !customerMenuExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedCustomer?.let { "${it.name} • ${it.village}" }.orEmpty(),
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("কাস্টমার") },
+                            placeholder = { Text("কাস্টমার বেছে নিন") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = customerMenuExpanded)
+                            },
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = customerMenuExpanded,
+                            onDismissRequest = { customerMenuExpanded = false }
+                        ) {
+                            knownCustomers.forEach { customer ->
+                                DropdownMenuItem(
+                                    text = { Text("${customer.name} • ${customer.village.ifBlank { "-" }}") },
+                                    onClick = {
+                                        selectedCustomerId = customer.id
+                                        name = customer.name
+                                        village = customer.village
+                                        customerMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    if (selectedCustomer == null) {
+                        Text(
+                            text = if (knownCustomers.isEmpty()) "বাকি জমার জন্য আগে কাস্টমার যোগ করুন।"
+                            else "বাকি জমার সঠিক কাস্টমার বেছে নিন।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 } else {
                     OutlinedTextField(
                         value = description,
@@ -414,8 +487,19 @@ private fun DashboardVoiceConfirmationDialog(
                         (name.isBlank() || village.isBlank())
                     ) {
                         validationError = "বাকির জন্য নাম ও গ্রাম লিখুন।"
+                    } else if (selectedAction == DashboardVoiceAction.BAKI_JOMA &&
+                        selectedCustomer == null
+                    ) {
+                        validationError = "বাকি জমার কাস্টমার বেছে নিন।"
                     } else {
-                        onSave(selectedAction, parsedAmount, name.trim(), village.trim(), description.trim())
+                        onSave(
+                            selectedAction,
+                            selectedCustomer?.id,
+                            parsedAmount,
+                            name.trim(),
+                            village.trim(),
+                            description.trim()
+                        )
                     }
                 }
             ) {

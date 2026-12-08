@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -126,13 +127,47 @@ fun HomeScreen(
                     actionIconContentColor = Color.White
                 )
             )
+        },
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Cream)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Button(
+                    onClick = { showVoiceCommand = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkTeal),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Mic,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "কথা বলে হিসাব যোগ করুন",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(14.dp),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                top = 14.dp,
+                end = 14.dp,
+                bottom = 28.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (uiState.overdueCount > 0) {
@@ -272,32 +307,11 @@ fun HomeScreen(
                     }
                 }
             }
-
-            item {
-                Button(
-                    onClick = { showVoiceCommand = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = DarkTeal),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Mic,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "কথা বলে হিসাব যোগ করুন",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
         }
 
         if (showVoiceCommand) {
             DashboardVoiceCommandDialog(
+                knownCustomers = uiState.knownCustomers,
                 onDismiss = { showVoiceCommand = false },
                 onSave = { draft, amount, name, village, description, onResult ->
                     onSaveVoiceCommand(draft, amount, name, village, description) { error ->

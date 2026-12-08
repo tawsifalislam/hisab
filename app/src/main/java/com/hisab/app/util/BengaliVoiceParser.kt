@@ -1,6 +1,8 @@
 package com.hisab.app.util
 
 import com.hisab.app.data.local.entity.EntryType
+import com.hisab.app.data.local.entity.Customer
+import java.text.Normalizer
 
 data class ParsedVoiceEntry(
     val rawText: String,
@@ -12,6 +14,7 @@ data class ParsedVoiceEntry(
 
 enum class DashboardVoiceAction(val bengaliLabel: String) {
     BAKI("বাকি"),
+    BAKI_JOMA("বাকি জমা"),
     SALE("বিক্রি"),
     EXPENSE("খরচ")
 }
@@ -22,7 +25,8 @@ data class DashboardVoiceDraft(
     val name: String,
     val village: String,
     val amount: Double?,
-    val description: String
+    val description: String,
+    val matchedCustomerId: Long? = null
 )
 
 object BengaliVoiceParser {
@@ -70,30 +74,58 @@ object BengaliVoiceParser {
 
     private val NOISE_WORDS = setOf(
         "নতুন", "যোগ", "টাকা", "টাকার", "বাকি", "বাকিতে", "জমা", "নগদ", "বিক্রি", "বিক্রয়",
-        "খরচ", "ব্যয়", "দিয়েছে", "দিয়েছে", "নিয়েছে", "নিয়েছে",
+        "খরচ", "ব্যয়", "ব্যয়", "আদায়", "আদায়", "পরিশোধ", "দিয়েছে", "দিয়েছে", "নিয়েছে", "নিয়েছে",
         "হিসেবে", "হিসাবে", "পেয়েছি", "পেয়েছি", "দিলাম", "দিয়েছি", "হলো", "হল", "রয়েছে", "আছে"
     )
 
-    fun parseDashboardCommand(rawInput: String): DashboardVoiceDraft {
+    fun parseDashboardCommand(
+        rawInput: String,
+        knownCustomers: List<Customer> = emptyList()
+    ): DashboardVoiceDraft {
         val normalized = rawInput.trim()
         val lower = normalized.lowercase()
+        val hasBaki = Regex("(^|\\s)বাকি(\\s|$)").containsMatchIn(lower)
+        val hasPayment = Regex("(^|\\s)(জমা|আদায়|আদায়|পরিশোধ)(\\s|$)").containsMatchIn(lower)
         val matchedActions = buildList {
-            if (Regex("(^|\\s)বাকি(\\s|$)").containsMatchIn(lower)) add(DashboardVoiceAction.BAKI)
+            if (hasBaki) add(DashboardVoiceAction.BAKI)
             if (Regex("(^|\\s)(বিক্রি|বিক্রয়|বেচা)(\\s|$)").containsMatchIn(lower)) add(DashboardVoiceAction.SALE)
             if (Regex("(^|\\s)(খরচ|ব্যয়|ব্যয়)(\\s|$)").containsMatchIn(lower)) add(DashboardVoiceAction.EXPENSE)
         }.distinct()
-        val action = matchedActions.singleOrNull()
+        val action = if (hasBaki && hasPayment) {
+            DashboardVoiceAction.BAKI_JOMA
+        } else {
+            matchedActions.singleOrNull()
+        }
         val amountResult = extractAmount(normalized)
         val remaining = removeAmountAndKeywords(normalized, amountResult.matchedTokens)
             .split(Regex("\\s+"))
             .filter { it.isNotBlank() }
-        val name = if (action == DashboardVoiceAction.BAKI) remaining.firstOrNull().orEmpty() else ""
-        val village = if (action == DashboardVoiceAction.BAKI) {
+        val isCustomerCommand = action == DashboardVoiceAction.BAKI ||
+            action == DashboardVoiceAction.BAKI_JOMA
+        val matchedCustomer = if (isCustomerCommand) {
+            findKnownCustomer(remaining, knownCustomers)
+        } else {
+            null
+        }
+        val heardName = when (action) {
+            DashboardVoiceAction.BAKI -> remaining.firstOrNull().orEmpty()
+            DashboardVoiceAction.BAKI_JOMA -> remaining.joinToString(" ")
+            else -> ""
+        }
+        val heardVillage = if (action == DashboardVoiceAction.BAKI) {
             remaining.drop(1).joinToString(" ")
         } else {
             ""
         }
-        val description = if (action == DashboardVoiceAction.BAKI) "" else remaining.joinToString(" ")
+        val name = matchedCustomer?.name ?: matchKnownValue(
+            heardName,
+            knownCustomers.map { it.name }
+        ) ?: heardName
+        val village = matchedCustomer?.village ?: matchKnownValue(
+            heardVillage,
+            knownCustomers.map { it.village }
+        ) ?: heardVillage
+        val description = if (isCustomerCommand) "" else remaining.joinToString(" ")
 
         return DashboardVoiceDraft(
             rawText = normalized,
@@ -101,8 +133,95 @@ object BengaliVoiceParser {
             name = name,
             village = village,
             amount = amountResult.amount,
-            description = description
+            description = description,
+            matchedCustomerId = matchedCustomer?.id
         )
+    }
+
+    private data class CustomerMatch(
+        val customer: Customer,
+        val score: Double
+    )
+
+    private fun findKnownCustomer(words: List<String>, customers: List<Customer>): Customer? {
+        if (words.isEmpty() || customers.isEmpty()) return null
+        val matches = mutableListOf<CustomerMatch>()
+        for (end in 1..minOf(words.size, 5)) {
+            val heardName = words.take(end).joinToString(" ")
+            val heardVillage = words.drop(end).joinToString(" ")
+            customers.forEach { customer ->
+                val nameScore = matchScore(heardName, customer.name) ?: return@forEach
+                val villageScore = if (heardVillage.isBlank()) {
+                    0.0
+                } else {
+                    matchScore(heardVillage, customer.village) ?: return@forEach
+                }
+                matches.add(CustomerMatch(customer, nameScore + villageScore))
+            }
+        }
+        val ranked = matches
+            .groupBy { it.customer.id }
+            .values
+            .map { options -> options.minBy { it.score } }
+            .sortedBy { it.score }
+        val best = ranked.firstOrNull() ?: return null
+        val second = ranked.getOrNull(1)
+        return if (second != null && second.score - best.score < 0.05) null else best.customer
+    }
+
+    private fun matchKnownValue(heard: String, candidates: List<String>): String? {
+        val cleanHeard = normalizeName(heard)
+        if (cleanHeard.isBlank()) return null
+        val ranked = candidates
+            .distinctBy(::normalizeName)
+            .mapNotNull { candidate ->
+                matchScore(cleanHeard, candidate)?.let { candidate to it }
+            }
+            .sortedBy { it.second }
+        val best = ranked.firstOrNull() ?: return null
+        val second = ranked.getOrNull(1)
+        return if (second != null && second.second - best.second < 0.05) null else best.first
+    }
+
+    private fun matchScore(heard: String, known: String): Double? {
+        val left = normalizeName(heard)
+        val right = normalizeName(known)
+        if (left.isBlank() || right.isBlank()) return null
+        if (left == right) return 0.0
+
+        val shorter = minOf(left.length, right.length)
+        val longer = maxOf(left.length, right.length)
+        if (shorter >= 3 && shorter * 2 >= longer && (left.contains(right) || right.contains(left))) {
+            return 0.08 + (longer - shorter).toDouble() / longer * 0.1
+        }
+
+        val distance = editDistance(left, right)
+        val maxDistance = maxOf(1, (longer + 3) / 4)
+        return if (distance <= maxDistance) distance.toDouble() / longer else null
+    }
+
+    private fun normalizeName(value: String): String =
+        Normalizer.normalize(value, Normalizer.Form.NFKC)
+            .lowercase()
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+    private fun editDistance(left: String, right: String): Int {
+        var previous = IntArray(right.length + 1) { it }
+        for (leftIndex in left.indices) {
+            val current = IntArray(right.length + 1)
+            current[0] = leftIndex + 1
+            for (rightIndex in right.indices) {
+                val substitutionCost = if (left[leftIndex] == right[rightIndex]) 0 else 1
+                current[rightIndex + 1] = minOf(
+                    current[rightIndex] + 1,
+                    previous[rightIndex + 1] + 1,
+                    previous[rightIndex] + substitutionCost
+                )
+            }
+            previous = current
+        }
+        return previous[right.length]
     }
 
     fun parse(rawInput: String): ParsedVoiceEntry {
