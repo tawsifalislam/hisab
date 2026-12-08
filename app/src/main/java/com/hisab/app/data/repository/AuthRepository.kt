@@ -4,7 +4,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.providers.builtin.OTP
-import io.github.jan.supabase.auth.providers.builtin.Phone
+import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -28,9 +28,10 @@ class AuthRepository(private val supabase: SupabaseClient) {
     suspend fun currentSession(): AccountSession? {
         supabase.auth.awaitInitialization()
         val user = supabase.auth.currentUserOrNull() ?: return null
+        val phone = user.userMetadata?.get("phone")?.jsonPrimitive?.contentOrNull.orEmpty()
         return AccountSession(
             userId = user.id,
-            phone = user.phone.orEmpty(),
+            phone = phone,
             name = user.userMetadata?.get("name")?.jsonPrimitive?.contentOrNull?.trim()?.ifBlank { null }
                 ?: "দোকানদার",
             recoveryEmail = user.email.orEmpty()
@@ -43,36 +44,40 @@ class AuthRepository(private val supabase: SupabaseClient) {
         require(name.trim().isNotEmpty()) { "আপনার নাম লিখুন।" }
         require(EMAIL_REGEX.matches(recoveryEmail.trim())) { "সঠিক ইমেইল ঠিকানা দিন।" }
         val phone = normalizePhone(mobile)
-        supabase.auth.signUpWith(Phone) {
-            this.phone = phone
+        supabase.auth.signUpWith(Email) {
+            email = recoveryEmail.trim().lowercase()
             password = authPassword(phone, pin)
             data = buildJsonObject {
                 put("name", name.trim())
+                put("phone", phone)
                 put("recovery_email", recoveryEmail.trim().lowercase())
             }
-        }
-        supabase.auth.updateUser {
-            email = recoveryEmail.trim().lowercase()
         }
     }
 
     suspend fun verifyRegistrationEmail(email: String, code: String) {
         supabase.auth.verifyEmailOtp(
-            type = OtpType.Email.EMAIL_CHANGE,
+            type = OtpType.Email.SIGNUP,
             email = email.trim().lowercase(),
             token = asciiDigits(code).trim()
         )
     }
 
-    suspend fun signIn(mobile: String, pin: String): AccountSession {
+    suspend fun signIn(mobile: String, email: String, pin: String): AccountSession {
         require(isValidMobile(mobile)) { "সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন।" }
         require(isValidPin(pin)) { "৪ সংখ্যার পিন দিন।" }
+        require(EMAIL_REGEX.matches(email.trim())) { "সঠিক ইমেইল ঠিকানা দিন।" }
         val phone = normalizePhone(mobile)
-        supabase.auth.signInWith(Phone) {
-            this.phone = phone
+        supabase.auth.signInWith(Email) {
+            this.email = email.trim().lowercase()
             password = authPassword(phone, pin)
         }
-        return currentSession() ?: error("লগইন সেশন তৈরি করা যায়নি।")
+        val account = currentSession() ?: error("লগইন সেশন তৈরি করা যায়নি।")
+        if (account.phone != phone) {
+            supabase.auth.signOut()
+            error("এই ইমেইলের সঙ্গে মোবাইল নম্বরটি মেলেনি।")
+        }
+        return account
     }
 
     suspend fun sendPinRecoveryCode(mobile: String, email: String) {
@@ -94,7 +99,8 @@ class AuthRepository(private val supabase: SupabaseClient) {
             token = asciiDigits(code).trim()
         )
         val user = supabase.auth.currentUserOrNull()
-        if (user?.phone != phone) {
+        val accountPhone = user?.userMetadata?.get("phone")?.jsonPrimitive?.contentOrNull
+        if (accountPhone != phone) {
             supabase.auth.signOut()
             error("এই মোবাইল নম্বর ও ইমেইল একই অ্যাকাউন্টের নয়।")
         }

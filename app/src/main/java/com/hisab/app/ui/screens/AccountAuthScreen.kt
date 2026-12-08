@@ -240,10 +240,11 @@ fun AccountAuthScreen(
                 }
                 else -> {
                     AuthField(mobile, { mobile = it }, "মোবাইল নম্বর (০১XXXXXXXXX)", KeyboardType.Phone)
+                    AuthField(email, { email = it }, "অ্যাকাউন্টের পুনরুদ্ধারের ইমেইল", KeyboardType.Email)
                     AuthField(pin, { pin = it }, "৪ সংখ্যার পিন", KeyboardType.NumberPassword, true)
                     PrimaryAction("লগইন", loading) {
                         withProgress {
-                            val account = app.authRepository.signIn(mobile, pin)
+                            val account = app.authRepository.signIn(mobile, email, pin)
                             restoreFor = account
                             restoreSnapshot = app.cloudSyncRepository.download(account.userId)
                             mode = "restore"

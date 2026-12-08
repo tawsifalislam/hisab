@@ -1,7 +1,8 @@
 -- Supabase Auth stores the derived account credential using its salted password hash.
 -- Never add a plaintext PIN column to this schema.
--- Configure Auth to disable phone confirmation, use token-based email OTP templates,
+-- Configure Auth to use token-based email OTP templates,
 -- and disable secure email change so only the new recovery address needs verification.
+-- Login also asks for the recovery email; do not expose emails through a public phone lookup.
 
 create table if not exists public.app_users (
     id uuid primary key references auth.users(id) on delete cascade,
@@ -140,7 +141,7 @@ begin
     insert into public.app_users (id, phone, full_name, recovery_email)
     values (
         new.id,
-        new.phone,
+        coalesce(new.phone, new.raw_user_meta_data ->> 'phone', ''),
         coalesce(new.raw_user_meta_data ->> 'name', 'দোকানদার'),
         coalesce(new.raw_user_meta_data ->> 'recovery_email', new.email, '')
     )
@@ -165,7 +166,7 @@ set search_path = public, pg_temp
 as $$
 begin
     update public.app_users
-    set phone = new.phone,
+    set phone = coalesce(new.phone, new.raw_user_meta_data ->> 'phone', phone),
         recovery_email = coalesce(new.email, recovery_email)
     where id = new.id;
     return new;
