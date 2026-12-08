@@ -1,9 +1,11 @@
 package com.hisab.app.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.util.UUID
 
 @Entity(
     tableName = "sales",
@@ -15,7 +17,7 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.SET_NULL
         )
     ],
-    indices = [Index("customerId"), Index("date")]
+    indices = [Index("customerId"), Index("date"), Index("ownerId")]
 )
 data class Sale(
     @PrimaryKey(autoGenerate = true)
@@ -24,5 +26,8 @@ data class Sale(
     val amount: Double,
     val isBaki: Boolean,
     val customerId: Long? = null,
-    val description: String
+    val description: String,
+    @ColumnInfo(defaultValue = "'local'") val ownerId: String = "local",
+    @ColumnInfo(defaultValue = "''") val syncId: String = UUID.randomUUID().toString(),
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = System.currentTimeMillis()
 )

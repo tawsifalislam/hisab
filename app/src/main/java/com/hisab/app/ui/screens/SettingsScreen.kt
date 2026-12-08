@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import android.util.Log
 import com.hisab.app.R
 import com.hisab.app.data.local.entity.Settings
 import com.hisab.app.ui.components.HisabTopBar
@@ -67,7 +68,11 @@ fun SettingsScreen(
         halkhataTemplate: String,
         onSaved: () -> Unit
     ) -> Unit,
-    onSetPin: (pin: String?, onDone: () -> Unit) -> Unit
+    onSetPin: (pin: String?, onDone: () -> Unit) -> Unit,
+    onLogout: () -> Unit,
+    recoveryEmail: String,
+    onRequestRecoveryEmailChange: suspend (String) -> Unit,
+    onVerifyRecoveryEmailChange: suspend (String, String) -> Unit
 ) {
     var shopName by remember(settings.shopName) { mutableStateOf(settings.shopName) }
     var shopAddress by remember(settings.shopAddress) { mutableStateOf(settings.shopAddress) }
@@ -76,6 +81,12 @@ fun SettingsScreen(
     var halkhataTemplate by remember(settings.halkhataTemplate) { mutableStateOf(settings.halkhataTemplate) }
 
     var showPinDialog by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    var changedEmail by remember(recoveryEmail) { mutableStateOf(recoveryEmail) }
+    var verifiedEmail by remember(recoveryEmail) { mutableStateOf(recoveryEmail) }
+    var emailCode by remember { mutableStateOf("") }
+    var emailCodeSent by remember { mutableStateOf(false) }
+    var emailMessage by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -93,6 +104,64 @@ fun SettingsScreen(
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, DividerColor),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("পুনরুদ্ধারের ইমেইল", fontWeight = FontWeight.Bold)
+                        Text("বর্তমান: $verifiedEmail", color = TextSecondary)
+                        OutlinedTextField(
+                            value = if (emailCodeSent) emailCode else changedEmail,
+                            onValueChange = { if (emailCodeSent) emailCode = it else changedEmail = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(if (emailCodeSent) "৬ সংখ্যার যাচাইকরণ কোড" else "নতুন ইমেইল") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = if (emailCodeSent) KeyboardType.Number else KeyboardType.Email
+                            ),
+                            singleLine = true
+                        )
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        if (emailCodeSent) {
+                                            onVerifyRecoveryEmailChange(changedEmail, emailCode)
+                                            verifiedEmail = changedEmail
+                                            emailCodeSent = false
+                                            emailMessage = "ইমেইল যাচাই হয়েছে।"
+                                        } else {
+                                            onRequestRecoveryEmailChange(changedEmail)
+                                            emailCodeSent = true
+                                            emailMessage = "নতুন ইমেইলে পাঠানো কোড লিখুন।"
+                                        }
+                                    } catch (error: Exception) {
+                                        Log.e("SettingsScreen", "Recovery email change failed: ${error::class.simpleName}")
+                                        emailMessage = "ইমেইল পরিবর্তন করা যায়নি। ঠিকানা বা কোড যাচাই করে আবার চেষ্টা করুন।"
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (emailCodeSent) "কোড যাচাই করুন" else "ইমেইল পরিবর্তনের কোড পাঠান")
+                        }
+                        if (emailMessage.isNotBlank()) Text(emailMessage, color = TextSecondary)
+                    }
+                }
+            }
+            item {
+                OutlinedButton(
+                    onClick = { showLogoutDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("লগ আউট")
+                }
+            }
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -274,6 +343,20 @@ fun SettingsScreen(
                 onSetPin(newPin) {
                     scope.launch { snackbarHostState.showSnackbar("PIN সংরক্ষণ করা হয়েছে") }
                 }
+            }
+        )
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("লগ আউট করবেন?") },
+            text = { Text("এই ফোনের হিসাব সংরক্ষিত থাকবে।") },
+            confirmButton = {
+                TextButton(onClick = onLogout) { Text("লগ আউট") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) { Text("বাতিল") }
             }
         )
     }

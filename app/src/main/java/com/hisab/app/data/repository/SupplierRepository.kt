@@ -1,10 +1,12 @@
 package com.hisab.app.data.repository
 
+import androidx.room.withTransaction
 import com.hisab.app.data.local.HisabDatabase
 import com.hisab.app.data.local.entity.PaymentMethod
 import com.hisab.app.data.local.entity.Supplier
 import com.hisab.app.data.local.entity.SupplierEntry
 import com.hisab.app.data.local.entity.SupplierEntryType
+import com.hisab.app.data.local.entity.SyncTombstone
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -25,12 +27,13 @@ data class SupplierLedgerDetail(
     val totalDena: Double
 )
 
-class SupplierRepository(database: HisabDatabase) {
+class SupplierRepository(private val database: HisabDatabase, private val ownerId: String) {
     private val supplierDao = database.supplierDao()
     private val entryDao = database.supplierEntryDao()
+    private val tombstoneDao = database.syncTombstoneDao()
 
     fun observeSupplierSummaries(): Flow<List<SupplierSummary>> {
-        return combine(supplierDao.observeAll(), entryDao.observeAll()) { suppliers, entries ->
+        return combine(supplierDao.observeAll(ownerId), entryDao.observeAll(ownerId)) { suppliers, entries ->
             val grouped = entries.groupBy { it.supplierId }
             suppliers.map { supplier ->
                 val supplierEntries = grouped[supplier.id].orEmpty()
@@ -44,8 +47,8 @@ class SupplierRepository(database: HisabDatabase) {
 
     fun observeSupplierDetail(supplierId: Long): Flow<SupplierLedgerDetail> {
         return combine(
-            supplierDao.observeById(supplierId),
-            entryDao.observeForSupplier(supplierId)
+            supplierDao.observeById(supplierId, ownerId),
+            entryDao.observeForSupplier(supplierId, ownerId)
         ) { supplier, entries ->
             val calc = LedgerCalculator.compute(
                 entries.map {
@@ -66,7 +69,7 @@ class SupplierRepository(database: HisabDatabase) {
     }
 
     fun observeTotalDena(): Flow<Double> {
-        return entryDao.observeAll().map { entries ->
+        return entryDao.observeAll(ownerId).map { entries ->
             entries.sumOf { if (it.type == SupplierEntryType.DENA) it.amount else -it.amount }
         }
     }
@@ -76,7 +79,8 @@ class SupplierRepository(database: HisabDatabase) {
             Supplier(
                 name = name.trim(),
                 phone = phone.trim(),
-                village = village.trim()
+                village = village.trim(),
+                ownerId = ownerId
             )
         )
     }
@@ -86,13 +90,23 @@ class SupplierRepository(database: HisabDatabase) {
             supplier.copy(
                 name = supplier.name.trim(),
                 phone = supplier.phone.trim(),
-                village = supplier.village.trim()
+                village = supplier.village.trim(),
+                ownerId = ownerId,
+                updatedAt = System.currentTimeMillis()
             )
+            , ownerId
         )
     }
 
     suspend fun deleteSupplier(supplier: Supplier) {
-        supplierDao.delete(supplier)
+        database.withTransaction {
+            val stored = supplierDao.getById(supplier.id, ownerId) ?: return@withTransaction
+            entryDao.getAllOnce(ownerId).filter { it.supplierId == stored.id }.forEach {
+                tombstoneDao.insert(SyncTombstone(ownerId, "dena_entries", it.syncId))
+            }
+            tombstoneDao.insert(SyncTombstone(ownerId, "suppliers", stored.syncId))
+            supplierDao.deleteById(stored.id, ownerId)
+        }
     }
 
     suspend fun addEntry(
@@ -103,6 +117,9 @@ class SupplierRepository(database: HisabDatabase) {
         description: String,
         paymentMethod: PaymentMethod
     ): Long {
+        require(supplierDao.getById(supplierId, ownerId) != null) {
+            "Supplier does not belong to the active account."
+        }
         return entryDao.insert(
             SupplierEntry(
                 supplierId = supplierId,
@@ -110,16 +127,19 @@ class SupplierRepository(database: HisabDatabase) {
                 type = type,
                 amount = amount,
                 description = description.trim(),
-                paymentMethod = paymentMethod
+                paymentMethod = paymentMethod,
+                ownerId = ownerId
             )
         )
     }
 
     suspend fun updateEntry(entry: SupplierEntry) {
-        entryDao.update(entry.copy(description = entry.description.trim()))
+        entryDao.update(entry.copy(description = entry.description.trim(), ownerId = ownerId), ownerId)
     }
 
     suspend fun deleteEntry(entry: SupplierEntry) {
-        entryDao.delete(entry)
+        val stored = entryDao.getAllOnce(ownerId).firstOrNull { it.id == entry.id } ?: return
+        tombstoneDao.insert(SyncTombstone(ownerId, "dena_entries", stored.syncId))
+        entryDao.deleteById(stored.id, ownerId)
     }
 }

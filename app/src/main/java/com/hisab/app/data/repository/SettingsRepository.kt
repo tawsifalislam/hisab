@@ -6,25 +6,25 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
 
-class SettingsRepository(database: HisabDatabase) {
+class SettingsRepository(database: HisabDatabase, private val ownerId: String) {
     private val dao = database.settingsDao()
 
     fun observeSettings(): Flow<Settings> {
-        return dao.observeSettings().map { it ?: Settings() }
+        return dao.observeSettings(ownerId).map { it ?: Settings(ownerId = ownerId) }
     }
 
     suspend fun getSettings(): Settings {
-        return dao.getSettingsOnce() ?: Settings().also { dao.upsert(it) }
+        return dao.getSettingsOnce(ownerId) ?: Settings(ownerId = ownerId).also { dao.upsert(it) }
     }
 
     suspend fun saveSettings(settings: Settings) {
-        dao.upsert(settings.copy(id = 1))
+        dao.upsert(settings.copy(ownerId = ownerId, updatedAt = System.currentTimeMillis()))
     }
 
     suspend fun setPin(pin: String?) {
         val current = getSettings()
         val newHash = pin?.takeIf { it.isNotBlank() }?.let { hashPin(it) }
-        dao.upsert(current.copy(id = 1, pinHash = newHash))
+        dao.upsert(current.copy(ownerId = ownerId, pinHash = newHash, updatedAt = System.currentTimeMillis()))
     }
 
     suspend fun verifyPin(pin: String): Boolean {

@@ -60,6 +60,10 @@ object Routes {
 @Composable
 fun HisabNavGraph(
     app: HisabApp,
+    ownerId: String,
+    accountName: String,
+    recoveryEmail: String,
+    onLogout: () -> Unit,
     openRemindersOnLaunch: Boolean = false
 ) {
     val navController = rememberNavController()
@@ -70,10 +74,11 @@ fun HisabNavGraph(
         startDestination = startDestination
     ) {
         composable(Routes.HOME) {
-            val vm: HomeViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val vm: HomeViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val state by vm.uiState.collectAsState()
             HomeScreen(
                 uiState = state,
+                accountName = accountName,
                 onNavigateSales = { navController.navigate(Routes.SALES) },
                 onNavigateExpenses = { navController.navigate(Routes.EXPENSES) },
                 onNavigateBaki = { navController.navigate(Routes.BAKI_LIST) },
@@ -88,7 +93,7 @@ fun HisabNavGraph(
         }
 
         composable(Routes.SALES) {
-            val vm: SalesViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val vm: SalesViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val state by vm.uiState.collectAsState()
             SalesScreen(
                 uiState = state,
@@ -100,7 +105,7 @@ fun HisabNavGraph(
         }
 
         composable(Routes.EXPENSES) {
-            val vm: ExpenseViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val vm: ExpenseViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val list by vm.expenses.collectAsState()
             ExpenseScreen(
                 expenses = list,
@@ -111,7 +116,7 @@ fun HisabNavGraph(
         }
 
         composable(Routes.BAKI_LIST) {
-            val vm: CustomerListViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val vm: CustomerListViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val state by vm.uiState.collectAsState()
             CustomerListScreen(
                 uiState = state,
@@ -131,7 +136,7 @@ fun HisabNavGraph(
             arguments = listOf(navArgument("customerId") { type = NavType.LongType })
         ) { backStackEntry ->
             val customerId = backStackEntry.arguments?.getLong("customerId") ?: -1L
-            val vm: CustomerDetailViewModel = viewModel(factory = HisabViewModelFactory(app, customerId))
+            val vm: CustomerDetailViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId, customerId))
             val state by vm.uiState.collectAsState()
             CustomerDetailScreen(
                 uiState = state,
@@ -149,7 +154,7 @@ fun HisabNavGraph(
         }
 
         composable(Routes.DENA_LIST) {
-            val vm: SupplierListViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val vm: SupplierListViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val state by vm.uiState.collectAsState()
             SupplierListScreen(
                 uiState = state,
@@ -165,7 +170,7 @@ fun HisabNavGraph(
             arguments = listOf(navArgument("supplierId") { type = NavType.LongType })
         ) { backStackEntry ->
             val supplierId = backStackEntry.arguments?.getLong("supplierId") ?: -1L
-            val vm: SupplierDetailViewModel = viewModel(factory = HisabViewModelFactory(app, supplierId))
+            val vm: SupplierDetailViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId, supplierId))
             val state by vm.uiState.collectAsState()
             SupplierDetailScreen(
                 uiState = state,
@@ -182,7 +187,7 @@ fun HisabNavGraph(
         }
 
         composable(Routes.DAILY_REPORT) {
-            val vm: DailyReportViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val vm: DailyReportViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val state by vm.uiState.collectAsState()
             DailyReportScreen(
                 uiState = state,
@@ -192,7 +197,7 @@ fun HisabNavGraph(
         }
 
         composable(Routes.CASH_RECONCILIATION) {
-            val vm: CashReconciliationViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val vm: CashReconciliationViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val state by vm.uiState.collectAsState()
             CashReconciliationScreen(
                 uiState = state,
@@ -203,7 +208,7 @@ fun HisabNavGraph(
         }
 
         composable(Routes.REMINDERS) {
-            val vm: RemindersViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val vm: RemindersViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val state by vm.uiState.collectAsState()
             RemindersScreen(
                 uiState = state,
@@ -218,7 +223,7 @@ fun HisabNavGraph(
         }
 
         composable(Routes.BULK_TAGADA) {
-            val vm: BulkTagadaViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val vm: BulkTagadaViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val state by vm.uiState.collectAsState()
             BulkTagadaScreen(
                 uiState = state,
@@ -229,7 +234,7 @@ fun HisabNavGraph(
         }
 
         composable(Routes.HALKHATA) {
-            val vm: HalkhataViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val vm: HalkhataViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val state by vm.uiState.collectAsState()
             HalkhataScreen(
                 uiState = state,
@@ -250,13 +255,17 @@ fun HisabNavGraph(
         }
 
         composable(Routes.SETTINGS) {
-            val vm: SettingsViewModel = viewModel(factory = HisabViewModelFactory(app))
+            val vm: SettingsViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val settings by vm.settings.collectAsState()
             SettingsScreen(
                 settings = settings,
                 onBack = { navController.popBackStack() },
                 onSaveShopAndTemplates = vm::saveShopAndTemplates,
-                onSetPin = vm::setPin
+                onSetPin = vm::setPin,
+                onLogout = onLogout,
+                recoveryEmail = recoveryEmail,
+                onRequestRecoveryEmailChange = app.authRepository::requestRecoveryEmailChange,
+                onVerifyRecoveryEmailChange = app.authRepository::verifyRecoveryEmailChange
             )
         }
     }

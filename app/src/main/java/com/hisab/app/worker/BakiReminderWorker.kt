@@ -29,7 +29,9 @@ class BakiReminderWorker(
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? HisabApp ?: return Result.success()
-        val overdueCustomers = app.customerRepository.getOverdueCustomersSnapshot()
+        val session = app.authRepository.currentSession() ?: return Result.success()
+        if (!app.isAccountReady(session.userId)) return Result.success()
+        val overdueCustomers = app.repositoriesFor(session.userId).customer.getOverdueCustomersSnapshot()
         if (overdueCustomers.isEmpty()) return Result.success()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

@@ -75,6 +75,7 @@ import com.hisab.app.util.BengaliFormat
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
+    accountName: String,
     onNavigateSales: () -> Unit,
     onNavigateExpenses: () -> Unit,
     onNavigateBaki: () -> Unit,
@@ -106,7 +107,7 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = BengaliFormat.formatDate(System.currentTimeMillis()),
+                                text = "স্বাগতম, $accountName",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = BrightTeal
                             )

@@ -16,20 +16,21 @@ data class HalkhataReport(
     val totalRemainingBaki: Double
 )
 
-class HalkhataRepository(private val database: HisabDatabase) {
+class HalkhataRepository(private val database: HisabDatabase, private val ownerId: String) {
     private val halkhataDao = database.halkhataDao()
     private val ledgerDao = database.ledgerDao()
+    private val customerDao = database.customerDao()
 
-    fun observeAllEvents(): Flow<List<HalkhataEvent>> = halkhataDao.observeAll()
+    fun observeAllEvents(): Flow<List<HalkhataEvent>> = halkhataDao.observeAll(ownerId)
 
-    fun observeLatestEvent(): Flow<HalkhataEvent?> = halkhataDao.observeLatest()
+    fun observeLatestEvent(): Flow<HalkhataEvent?> = halkhataDao.observeLatest(ownerId)
 
-    suspend fun saveEvent(event: HalkhataEvent): Long = halkhataDao.insert(event)
+    suspend fun saveEvent(event: HalkhataEvent): Long = halkhataDao.insert(event.copy(ownerId = ownerId))
 
-    suspend fun updateEvent(event: HalkhataEvent) = halkhataDao.update(event)
+    suspend fun updateEvent(event: HalkhataEvent) = halkhataDao.update(event.copy(ownerId = ownerId), ownerId)
 
     fun observeDayReport(startMillis: Long, endMillis: Long): Flow<HalkhataReport> {
-        return ledgerDao.observeAll().combine(halkhataDao.observeAll()) { allEntries, _ ->
+        return ledgerDao.observeAll(ownerId).combine(halkhataDao.observeAll(ownerId)) { allEntries, _ ->
             val dayJoma = allEntries.filter {
                 it.type == EntryType.JOMA && it.date >= startMillis && it.date < endMillis
             }
@@ -62,6 +63,9 @@ class HalkhataRepository(private val database: HisabDatabase) {
         paymentMethod: PaymentMethod = PaymentMethod.CASH
     ) {
         if (currentBalance <= 0.0) return
+        require(customerDao.getById(customerId, ownerId) != null) {
+            "Customer does not belong to the active account."
+        }
         val clampedDiscount = discountPercent.coerceIn(0.0, 100.0)
         val discountAmount = (currentBalance * clampedDiscount) / 100.0
         val payableAmount = (currentBalance - discountAmount).coerceAtLeast(0.0)
@@ -75,7 +79,8 @@ class HalkhataRepository(private val database: HisabDatabase) {
                         type = EntryType.JOMA,
                         amount = payableAmount,
                         description = "হালখাতা আদায়",
-                        paymentMethod = paymentMethod
+                        paymentMethod = paymentMethod,
+                        ownerId = ownerId
                     )
                 )
             }
@@ -87,7 +92,8 @@ class HalkhataRepository(private val database: HisabDatabase) {
                         type = EntryType.JOMA,
                         amount = discountAmount,
                         description = "হালখাতা ছাড় (${clampedDiscount.toInt()}%)",
-                        paymentMethod = PaymentMethod.CASH
+                        paymentMethod = PaymentMethod.CASH,
+                        ownerId = ownerId
                     )
                 )
             }
@@ -100,6 +106,9 @@ class HalkhataRepository(private val database: HisabDatabase) {
         currentBalance: Double
     ) {
         if (currentBalance <= 0.0) return
+        require(customerDao.getById(customerId, ownerId) != null) {
+            "Customer does not belong to the active account."
+        }
         ledgerDao.insert(
             LedgerEntry(
                 customerId = customerId,
@@ -107,7 +116,8 @@ class HalkhataRepository(private val database: HisabDatabase) {
                 type = EntryType.JOMA,
                 amount = currentBalance,
                 description = "হালখাতা বাকি মাফ",
-                paymentMethod = PaymentMethod.CASH
+                paymentMethod = PaymentMethod.CASH,
+                ownerId = ownerId
             )
         )
     }

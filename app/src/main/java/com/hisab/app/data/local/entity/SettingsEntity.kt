@@ -1,18 +1,18 @@
 package com.hisab.app.data.local.entity
 
 import androidx.room.Entity
-import androidx.room.PrimaryKey
+import androidx.room.ColumnInfo
 
-@Entity(tableName = "settings")
+@Entity(tableName = "settings", primaryKeys = ["ownerId"])
 data class Settings(
-    @PrimaryKey
-    val id: Int = 1,
+    val ownerId: String = "local",
     val shopName: String = "আমার দোকান",
     val shopAddress: String = "",
     val shopPhone: String = "",
     val messageTemplate: String = DEFAULT_MESSAGE_TEMPLATE,
     val halkhataTemplate: String = DEFAULT_HALKHATA_TEMPLATE,
-    val pinHash: String? = null
+    val pinHash: String? = null,
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = System.currentTimeMillis()
 ) {
     companion object {
         const val DEFAULT_MESSAGE_TEMPLATE =

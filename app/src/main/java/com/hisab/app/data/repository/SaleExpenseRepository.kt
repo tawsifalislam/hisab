@@ -8,6 +8,7 @@ import com.hisab.app.data.local.entity.ExpenseCategory
 import com.hisab.app.data.local.entity.LedgerEntry
 import com.hisab.app.data.local.entity.PaymentMethod
 import com.hisab.app.data.local.entity.Sale
+import com.hisab.app.data.local.entity.SyncTombstone
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
@@ -24,21 +25,23 @@ data class DailySummary(
     val expenses: List<Expense>
 )
 
-class SaleExpenseRepository(private val database: HisabDatabase) {
+class SaleExpenseRepository(private val database: HisabDatabase, private val ownerId: String) {
     private val saleDao = database.saleDao()
+    private val customerDao = database.customerDao()
     private val expenseDao = database.expenseDao()
     private val ledgerDao = database.ledgerDao()
+    private val tombstoneDao = database.syncTombstoneDao()
 
-    fun observeAllSales(): Flow<List<Sale>> = saleDao.observeAll()
+    fun observeAllSales(): Flow<List<Sale>> = saleDao.observeAll(ownerId)
 
-    fun observeAllExpenses(): Flow<List<Expense>> = expenseDao.observeAll()
+    fun observeAllExpenses(): Flow<List<Expense>> = expenseDao.observeAll(ownerId)
 
     fun observeDailySummary(startMillis: Long, endMillis: Long): Flow<DailySummary> {
         return combine(
-            saleDao.observeInRange(startMillis, endMillis),
-            expenseDao.observeInRange(startMillis, endMillis),
-            ledgerDao.observeJomaSumInRange(startMillis, endMillis),
-            ledgerDao.observeCashJomaSumInRange(startMillis, endMillis)
+            saleDao.observeInRange(startMillis, endMillis, ownerId),
+            expenseDao.observeInRange(startMillis, endMillis, ownerId),
+            ledgerDao.observeJomaSumInRange(startMillis, endMillis, ownerId),
+            ledgerDao.observeCashJomaSumInRange(startMillis, endMillis, ownerId)
         ) { sales, expenses, totalJoma, cashJoma ->
             val totalSales = sales.sumOf { it.amount }
             val cashSales = sales.filter { !it.isBaki }.sumOf { it.amount }
@@ -68,6 +71,11 @@ class SaleExpenseRepository(private val database: HisabDatabase) {
         customerId: Long?,
         description: String
     ): Long {
+        if (isBaki && customerId != null) {
+            require(customerDao.getById(customerId, ownerId) != null) {
+                "Customer does not belong to the active account."
+            }
+        }
         return database.withTransaction {
             val cleanDescription = description.trim()
             val saleId = saleDao.insert(
@@ -76,7 +84,8 @@ class SaleExpenseRepository(private val database: HisabDatabase) {
                     amount = amount,
                     isBaki = isBaki,
                     customerId = if (isBaki) customerId else null,
-                    description = cleanDescription
+                    description = cleanDescription,
+                    ownerId = ownerId
                 )
             )
             if (isBaki && customerId != null) {
@@ -87,7 +96,8 @@ class SaleExpenseRepository(private val database: HisabDatabase) {
                         type = EntryType.BAKI,
                         amount = amount,
                         description = cleanDescription.ifBlank { "বাকি বিক্রি" },
-                        paymentMethod = PaymentMethod.CASH
+                        paymentMethod = PaymentMethod.CASH,
+                        ownerId = ownerId
                     )
                 )
             }
@@ -96,7 +106,9 @@ class SaleExpenseRepository(private val database: HisabDatabase) {
     }
 
     suspend fun deleteSale(sale: Sale) {
-        saleDao.delete(sale)
+        val stored = saleDao.getAllOnce(ownerId).firstOrNull { it.id == sale.id } ?: return
+        tombstoneDao.insert(SyncTombstone(ownerId, "sales", stored.syncId))
+        saleDao.deleteById(stored.id, ownerId)
     }
 
     suspend fun addExpense(
@@ -110,12 +122,15 @@ class SaleExpenseRepository(private val database: HisabDatabase) {
                 date = date,
                 amount = amount,
                 description = description.trim(),
-                category = category
+                category = category,
+                ownerId = ownerId
             )
         )
     }
 
     suspend fun deleteExpense(expense: Expense) {
-        expenseDao.delete(expense)
+        val stored = expenseDao.getAllOnce(ownerId).firstOrNull { it.id == expense.id } ?: return
+        tombstoneDao.insert(SyncTombstone(ownerId, "expenses", stored.syncId))
+        expenseDao.deleteById(stored.id, ownerId)
     }
 }

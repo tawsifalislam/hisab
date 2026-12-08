@@ -6,6 +6,7 @@ import com.hisab.app.data.local.entity.Customer
 import com.hisab.app.data.local.entity.EntryType
 import com.hisab.app.data.local.entity.LedgerEntry
 import com.hisab.app.data.local.entity.PaymentMethod
+import com.hisab.app.data.local.entity.SyncTombstone
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -31,12 +32,13 @@ data class CustomerLedgerDetail(
     val isOverdue30Days: Boolean
 )
 
-class CustomerRepository(private val database: HisabDatabase) {
+class CustomerRepository(private val database: HisabDatabase, private val ownerId: String) {
     private val customerDao = database.customerDao()
     private val ledgerDao = database.ledgerDao()
+    private val tombstoneDao = database.syncTombstoneDao()
 
     fun observeCustomerSummaries(): Flow<List<CustomerSummary>> {
-        return combine(customerDao.observeAll(), ledgerDao.observeAll()) { customers, allEntries ->
+        return combine(customerDao.observeAll(ownerId), ledgerDao.observeAll(ownerId)) { customers, allEntries ->
             val grouped = allEntries.groupBy { it.customerId }
             val now = System.currentTimeMillis()
             customers.map { customer ->
@@ -67,8 +69,8 @@ class CustomerRepository(private val database: HisabDatabase) {
 
     fun observeCustomerDetail(customerId: Long): Flow<CustomerLedgerDetail> {
         return combine(
-            customerDao.observeById(customerId),
-            ledgerDao.observeForCustomer(customerId)
+            customerDao.observeById(customerId, ownerId),
+            ledgerDao.observeForCustomer(customerId, ownerId)
         ) { customer, entries ->
             val calc = LedgerCalculator.compute(
                 entries.map {
@@ -91,25 +93,25 @@ class CustomerRepository(private val database: HisabDatabase) {
         }
     }
 
-    fun observeAllCustomers(): Flow<List<Customer>> = customerDao.observeAll()
+    fun observeAllCustomers(): Flow<List<Customer>> = customerDao.observeAll(ownerId)
 
-    suspend fun getCustomerById(customerId: Long): Customer? = customerDao.getById(customerId)
+    suspend fun getCustomerById(customerId: Long): Customer? = customerDao.getById(customerId, ownerId)
 
     fun observeTotalBaki(): Flow<Double> {
-        return ledgerDao.observeAll().map { entries ->
+        return ledgerDao.observeAll(ownerId).map { entries ->
             entries.sumOf { if (it.type == EntryType.BAKI) it.amount else -it.amount }
         }
     }
 
     fun observeJomaInRange(startMillis: Long, endMillis: Long): Flow<Double> =
-        ledgerDao.observeJomaSumInRange(startMillis, endMillis)
+        ledgerDao.observeJomaSumInRange(startMillis, endMillis, ownerId)
 
     fun observeCashJomaInRange(startMillis: Long, endMillis: Long): Flow<Double> =
-        ledgerDao.observeCashJomaSumInRange(startMillis, endMillis)
+        ledgerDao.observeCashJomaSumInRange(startMillis, endMillis, ownerId)
 
     suspend fun getOverdueCustomersSnapshot(nowMillis: Long = System.currentTimeMillis()): List<CustomerSummary> {
-        val customers = customerDao.getAllOnce()
-        val entriesByCustomer = ledgerDao.getAllOnce().groupBy { it.customerId }
+        val customers = customerDao.getAllOnce(ownerId)
+        val entriesByCustomer = ledgerDao.getAllOnce(ownerId).groupBy { it.customerId }
         return customers.mapNotNull { customer ->
             val calc = LedgerCalculator.compute(
                 entriesByCustomer[customer.id].orEmpty().map {
@@ -140,7 +142,8 @@ class CustomerRepository(private val database: HisabDatabase) {
             Customer(
                 name = name.trim(),
                 phone = phone.trim(),
-                village = village.trim()
+                village = village.trim(),
+                ownerId = ownerId
             )
         )
     }
@@ -150,13 +153,23 @@ class CustomerRepository(private val database: HisabDatabase) {
             customer.copy(
                 name = customer.name.trim(),
                 phone = customer.phone.trim(),
-                village = customer.village.trim()
+                village = customer.village.trim(),
+                ownerId = ownerId,
+                updatedAt = System.currentTimeMillis()
             )
+            , ownerId
         )
     }
 
     suspend fun deleteCustomer(customer: Customer) {
-        customerDao.delete(customer)
+        database.withTransaction {
+            val stored = customerDao.getById(customer.id, ownerId) ?: return@withTransaction
+            ledgerDao.getForCustomerOnce(stored.id, ownerId).forEach {
+                tombstoneDao.insert(SyncTombstone(ownerId, "baki_ledger_entries", it.syncId))
+            }
+            tombstoneDao.insert(SyncTombstone(ownerId, "customers", stored.syncId))
+            customerDao.deleteById(stored.id, ownerId)
+        }
     }
 
     suspend fun findMatchingCustomer(name: String, village: String): Customer? {
@@ -164,9 +177,9 @@ class CustomerRepository(private val database: HisabDatabase) {
         val trimmedVillage = village.trim()
         if (trimmedName.isBlank()) return null
         if (trimmedVillage.isNotBlank()) {
-            customerDao.findByNameAndVillage(trimmedName, trimmedVillage)?.let { return it }
+            customerDao.findByNameAndVillage(trimmedName, trimmedVillage, ownerId)?.let { return it }
         }
-        return if (trimmedVillage.isBlank()) customerDao.findByName(trimmedName) else null
+        return if (trimmedVillage.isBlank()) customerDao.findByName(trimmedName, ownerId) else null
     }
 
     suspend fun addLedgerEntry(
@@ -177,6 +190,9 @@ class CustomerRepository(private val database: HisabDatabase) {
         description: String,
         paymentMethod: PaymentMethod
     ): Long {
+        require(customerDao.getById(customerId, ownerId) != null) {
+            "Customer does not belong to the active account."
+        }
         return ledgerDao.insert(
             LedgerEntry(
                 customerId = customerId,
@@ -184,17 +200,20 @@ class CustomerRepository(private val database: HisabDatabase) {
                 type = type,
                 amount = amount,
                 description = description.trim(),
-                paymentMethod = paymentMethod
+                paymentMethod = paymentMethod,
+                ownerId = ownerId
             )
         )
     }
 
     suspend fun updateLedgerEntry(entry: LedgerEntry) {
-        ledgerDao.update(entry.copy(description = entry.description.trim()))
+        ledgerDao.update(entry.copy(description = entry.description.trim(), ownerId = ownerId), ownerId)
     }
 
     suspend fun deleteLedgerEntry(entry: LedgerEntry) {
-        ledgerDao.delete(entry)
+        val stored = ledgerDao.getById(entry.id, ownerId) ?: return
+        tombstoneDao.insert(SyncTombstone(ownerId, "baki_ledger_entries", stored.syncId))
+        ledgerDao.deleteById(stored.id, ownerId)
     }
 
     suspend fun saveVoiceEntry(
@@ -212,7 +231,8 @@ class CustomerRepository(private val database: HisabDatabase) {
                 Customer(
                     name = name.trim(),
                     phone = phone.trim(),
-                    village = village.trim()
+                    village = village.trim(),
+                    ownerId = ownerId
                 )
             )
             ledgerDao.insert(
@@ -222,10 +242,18 @@ class CustomerRepository(private val database: HisabDatabase) {
                     type = type,
                     amount = amount,
                     description = description.trim().ifBlank { "ভয়েস এন্ট্রি" },
-                    paymentMethod = PaymentMethod.CASH
+                    paymentMethod = PaymentMethod.CASH,
+                    ownerId = ownerId
                 )
             )
             customerId
+        }
+
+        suspend fun transferLocalDataToAccount() {
+            database.withTransaction {
+                customerDao.transferOwner("local", ownerId)
+                ledgerDao.transferOwner("local", ownerId)
+            }
         }
     }
 }

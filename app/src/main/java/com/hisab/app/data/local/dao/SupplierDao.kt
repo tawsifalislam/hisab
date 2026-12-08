@@ -1,11 +1,9 @@
 package com.hisab.app.data.local.dao
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.Update
 import com.hisab.app.data.local.entity.Supplier
 import kotlinx.coroutines.flow.Flow
 
@@ -14,18 +12,30 @@ interface SupplierDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(supplier: Supplier): Long
 
-    @Update
-    suspend fun update(supplier: Supplier)
+    @Query("UPDATE suppliers SET name=:name, phone=:phone, village=:village, createdAt=:createdAt, syncId=:syncId, updatedAt=:updatedAt WHERE id=:id AND ownerId=:ownerId")
+    suspend fun updateOwned(id: Long, ownerId: String, name: String, phone: String, village: String, createdAt: Long, syncId: String, updatedAt: Long)
 
-    @Delete
-    suspend fun delete(supplier: Supplier)
+    suspend fun update(supplier: Supplier, ownerId: String) =
+        updateOwned(supplier.id, ownerId, supplier.name, supplier.phone, supplier.village, supplier.createdAt, supplier.syncId, System.currentTimeMillis())
 
-    @Query("SELECT * FROM suppliers WHERE id = :id")
-    suspend fun getById(id: Long): Supplier?
+    @Query("DELETE FROM suppliers WHERE id=:id AND ownerId=:ownerId")
+    suspend fun deleteById(id: Long, ownerId: String)
 
-    @Query("SELECT * FROM suppliers WHERE id = :id")
-    fun observeById(id: Long): Flow<Supplier?>
+    @Query("DELETE FROM suppliers WHERE ownerId=:ownerId")
+    suspend fun deleteForOwner(ownerId: String)
 
-    @Query("SELECT * FROM suppliers ORDER BY name COLLATE NOCASE ASC")
-    fun observeAll(): Flow<List<Supplier>>
+    @Query("SELECT * FROM suppliers WHERE id=:id AND ownerId=:ownerId")
+    suspend fun getById(id: Long, ownerId: String): Supplier?
+
+    @Query("SELECT * FROM suppliers WHERE id=:id AND ownerId=:ownerId")
+    fun observeById(id: Long, ownerId: String): Flow<Supplier?>
+
+    @Query("SELECT * FROM suppliers WHERE ownerId=:ownerId ORDER BY name COLLATE NOCASE ASC")
+    fun observeAll(ownerId: String): Flow<List<Supplier>>
+
+    @Query("SELECT * FROM suppliers WHERE ownerId=:ownerId ORDER BY name COLLATE NOCASE ASC")
+    suspend fun getAllOnce(ownerId: String): List<Supplier>
+
+    @Query("UPDATE suppliers SET ownerId=:newOwnerId WHERE ownerId=:oldOwnerId")
+    suspend fun transferOwner(oldOwnerId: String, newOwnerId: String)
 }

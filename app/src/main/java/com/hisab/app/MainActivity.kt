@@ -10,12 +10,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hisab.app.ui.navigation.HisabNavGraph
+import com.hisab.app.ui.screens.AccountAuthScreen
 import com.hisab.app.ui.screens.PinLockScreen
 import com.hisab.app.ui.screens.SplashScreen
 import com.hisab.app.ui.theme.HisabTheme
@@ -23,6 +26,7 @@ import com.hisab.app.ui.viewmodel.AppLockViewModel
 import com.hisab.app.ui.viewmodel.HisabViewModelFactory
 import com.hisab.app.worker.BakiReminderWorker
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -49,26 +53,56 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             HisabTheme {
-                val lockViewModel: AppLockViewModel = viewModel(factory = HisabViewModelFactory(app))
-                val lockState by lockViewModel.uiState.collectAsState()
                 var showSplash by remember { mutableStateOf(true) }
+                var accountChecked by remember { mutableStateOf(false) }
+                var accountSession by remember { mutableStateOf<com.hisab.app.data.repository.AccountSession?>(null) }
+                val scope = rememberCoroutineScope()
 
                 LaunchedEffect(Unit) {
+                    accountSession = app.authRepository.currentSession()
+                    accountChecked = true
                     delay(900)
                     showSplash = false
                 }
 
                 when {
-                    showSplash || !lockState.isLoaded -> SplashScreen()
-                    lockState.hasPin && !lockState.isUnlocked -> PinLockScreen(
-                        errorMessage = lockState.errorMessage,
-                        onSubmitPin = lockViewModel::submitPin,
-                        onClearError = lockViewModel::clearError
-                    )
-                    else -> HisabNavGraph(
-                        app = app,
-                        openRemindersOnLaunch = openReminders
-                    )
+                    showSplash || !accountChecked -> SplashScreen()
+                    accountSession == null || !app.isAccountReady(accountSession!!.userId) ->
+                        AccountAuthScreen(
+                            app = app,
+                            initialSession = accountSession,
+                            onAuthenticated = { accountSession = it }
+                        )
+                    else -> key(accountSession!!.userId) {
+                        val lockViewModel: AppLockViewModel = viewModel(
+                            factory = HisabViewModelFactory(app, accountSession!!.userId)
+                        )
+                        val lockState by lockViewModel.uiState.collectAsState()
+                        if (!lockState.isLoaded) {
+                            SplashScreen()
+                        } else if (lockState.hasPin && !lockState.isUnlocked) {
+                            PinLockScreen(
+                                errorMessage = lockState.errorMessage,
+                                onSubmitPin = lockViewModel::submitPin,
+                                onClearError = lockViewModel::clearError
+                            )
+                        } else {
+                            HisabNavGraph(
+                                app = app,
+                                ownerId = accountSession!!.userId,
+                                accountName = accountSession!!.name,
+                                recoveryEmail = accountSession!!.recoveryEmail,
+                                onLogout = {
+                                    scope.launch {
+                                        app.authRepository.signOut()
+                                        app.setAccountReady(accountSession!!.userId, false)
+                                        accountSession = null
+                                    }
+                                },
+                                openRemindersOnLaunch = openReminders
+                            )
+                        }
+                    }
                 }
             }
         }
