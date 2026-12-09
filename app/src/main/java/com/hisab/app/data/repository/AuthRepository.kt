@@ -10,6 +10,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 data class AccountSession(
     val userId: String,
@@ -133,11 +136,46 @@ class AuthRepository(private val supabase: SupabaseClient) {
         fun isValidPin(pin: String) = asciiDigits(pin).matches(Regex("^[0-9]{4}$"))
         fun normalizePhone(mobile: String) = "+88${asciiDigits(mobile).trim()}"
 
+        fun createOfflinePinHash(pin: String): String {
+            require(isValidPin(pin)) { "৪ সংখ্যার পিন দিন।" }
+            val salt = ByteArray(16).also(SecureRandom()::nextBytes)
+            val hash = deriveOfflinePinHash(pin, salt)
+            return "1:${salt.toHex()}:${hash.toHex()}"
+        }
+
+        fun verifyOfflinePin(pin: String, storedHash: String): Boolean {
+            if (!isValidPin(pin)) return false
+            val parts = storedHash.split(':')
+            if (parts.size != 3 || parts[0] != "1") return false
+            val salt = parts[1].hexToBytes() ?: return false
+            val expected = parts[2].hexToBytes() ?: return false
+            if (salt.size != 16 || expected.size != 32) return false
+            return MessageDigest.isEqual(expected, deriveOfflinePinHash(pin, salt))
+        }
+
         private fun authPassword(phone: String, pin: String): String {
             val input = "hisab-account-pin-v1:$phone:${asciiDigits(pin)}".toByteArray(Charsets.UTF_8)
             return MessageDigest.getInstance("SHA-256")
                 .digest(input)
                 .joinToString("") { "%02x".format(it) }
+        }
+
+        private fun deriveOfflinePinHash(pin: String, salt: ByteArray): ByteArray {
+            val spec = PBEKeySpec(asciiDigits(pin).toCharArray(), salt, 210_000, 256)
+            return try {
+                SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
+                    .generateSecret(spec)
+                    .encoded
+            } finally {
+                spec.clearPassword()
+            }
+        }
+
+        private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+
+        private fun String.hexToBytes(): ByteArray? {
+            if (length % 2 != 0 || any { it.digitToIntOrNull(16) == null }) return null
+            return chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         }
 
         private fun asciiDigits(value: String): String = buildString(value.length) {

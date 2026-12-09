@@ -59,7 +59,9 @@ class MainActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
 
                 LaunchedEffect(Unit) {
-                    accountSession = app.authRepository.currentSession()
+                    val session = app.authRepository.currentSession() ?: app.activeLocalSession()
+                    session?.let(app::saveActiveLocalSession)
+                    accountSession = session
                     accountChecked = true
                     delay(900)
                     showSplash = false
@@ -67,11 +69,14 @@ class MainActivity : ComponentActivity() {
 
                 when {
                     showSplash || !accountChecked -> SplashScreen()
-                    accountSession == null || !app.isAccountReady(accountSession!!.userId) ->
+                    accountSession == null ->
                         AccountAuthScreen(
                             app = app,
                             initialSession = accountSession,
-                            onAuthenticated = { accountSession = it }
+                            onAuthenticated = {
+                                app.saveActiveLocalSession(it)
+                                accountSession = it
+                            }
                         )
                     else -> key(accountSession!!.userId) {
                         val lockViewModel: AppLockViewModel = viewModel(
@@ -94,9 +99,13 @@ class MainActivity : ComponentActivity() {
                                 recoveryEmail = accountSession!!.recoveryEmail,
                                 onLogout = {
                                     scope.launch {
-                                        app.authRepository.signOut()
-                                        app.setAccountReady(accountSession!!.userId, false)
-                                        accountSession = null
+                                        val ownerId = accountSession!!.userId
+                                        try {
+                                            app.authRepository.signOut()
+                                        } finally {
+                                            app.clearLocalSession(ownerId)
+                                            accountSession = null
+                                        }
                                     }
                                 },
                                 openRemindersOnLaunch = openReminders

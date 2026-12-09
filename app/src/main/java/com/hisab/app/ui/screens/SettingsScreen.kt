@@ -47,6 +47,7 @@ import android.util.Log
 import com.hisab.app.R
 import com.hisab.app.data.local.entity.Settings
 import com.hisab.app.ui.components.HisabTopBar
+import com.hisab.app.ui.components.WeblowFooter
 import com.hisab.app.ui.theme.Cream
 import com.hisab.app.ui.theme.DarkTeal
 import com.hisab.app.ui.theme.DividerColor
@@ -331,6 +332,11 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+            item {
+                WeblowFooter(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                )
             }
         }
     }

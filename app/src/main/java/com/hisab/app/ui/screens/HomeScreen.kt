@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
@@ -79,6 +80,7 @@ fun HomeScreen(
     onNavigateSales: () -> Unit,
     onNavigateExpenses: () -> Unit,
     onNavigateBaki: () -> Unit,
+    onNavigateAreaBaki: () -> Unit,
     onNavigateDena: () -> Unit,
     onNavigateDailyReport: () -> Unit,
     onNavigateCashReconciliation: () -> Unit,
@@ -305,6 +307,10 @@ fun HomeScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickActionTile("হালখাতা প্যাকেজ", Icons.Default.AutoAwesome, Gold, Modifier.weight(1f), onNavigateHalkhata)
                         QuickActionTile("বাকির রিমাইন্ডার", Icons.Default.ReceiptLong, OverdueRed, Modifier.weight(1f), onNavigateReminders)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickActionTile("এলাকা/গ্রাম", Icons.Default.LocationOn, JomaGreen, Modifier.weight(1f), onNavigateAreaBaki)
+                        Spacer(Modifier.weight(1f))
                     }
                 }
             }

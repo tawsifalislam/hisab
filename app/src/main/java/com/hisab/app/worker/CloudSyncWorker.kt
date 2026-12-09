@@ -20,7 +20,7 @@ class CloudSyncWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as? HisabApp ?: return Result.failure()
-        val session = app.authRepository.currentSession() ?: return Result.success()
+        val session = app.authRepository.currentSession() ?: app.activeLocalSession() ?: return Result.success()
         if (!app.isAccountReady(session.userId)) return Result.success()
         return try {
             app.cloudSyncRepository.syncAccount(session.userId)

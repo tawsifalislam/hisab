@@ -1,5 +1,6 @@
 package com.hisab.app.ui.navigation
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -11,6 +12,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.hisab.app.HisabApp
 import com.hisab.app.ui.screens.BulkTagadaScreen
+import com.hisab.app.ui.screens.AreaBakiScreen
+import com.hisab.app.ui.screens.AreaPeopleScreen
 import com.hisab.app.ui.screens.CashReconciliationScreen
 import com.hisab.app.ui.screens.CustomerDetailScreen
 import com.hisab.app.ui.screens.CustomerListScreen
@@ -43,6 +46,8 @@ object Routes {
     const val SALES = "sales"
     const val EXPENSES = "expenses"
     const val BAKI_LIST = "baki_list"
+    const val AREA_BAKI = "area_baki"
+    const val AREA_PEOPLE = "area_people/{areaName}"
     const val CUSTOMER_DETAIL = "customer_detail/{customerId}"
     const val DENA_LIST = "dena_list"
     const val SUPPLIER_DETAIL = "supplier_detail/{supplierId}"
@@ -55,6 +60,7 @@ object Routes {
 
     fun customerDetail(id: Long) = "customer_detail/$id"
     fun supplierDetail(id: Long) = "supplier_detail/$id"
+    fun areaPeople(areaName: String) = "area_people/${Uri.encode(areaName)}"
 }
 
 @Composable
@@ -82,6 +88,7 @@ fun HisabNavGraph(
                 onNavigateSales = { navController.navigate(Routes.SALES) },
                 onNavigateExpenses = { navController.navigate(Routes.EXPENSES) },
                 onNavigateBaki = { navController.navigate(Routes.BAKI_LIST) },
+                onNavigateAreaBaki = { navController.navigate(Routes.AREA_BAKI) },
                 onNavigateDena = { navController.navigate(Routes.DENA_LIST) },
                 onNavigateDailyReport = { navController.navigate(Routes.DAILY_REPORT) },
                 onNavigateCashReconciliation = { navController.navigate(Routes.CASH_RECONCILIATION) },
@@ -128,6 +135,31 @@ fun HisabNavGraph(
                 onBulkTagadaClick = { navController.navigate(Routes.BULK_TAGADA) },
                 findMatchingCustomer = vm::findMatchingCustomer,
                 onSaveVoiceEntry = vm::saveVoiceEntry
+            )
+        }
+
+        composable(Routes.AREA_BAKI) {
+            val vm: CustomerListViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
+            val state by vm.uiState.collectAsState()
+            AreaBakiScreen(
+                summaries = state.customers,
+                onBack = { navController.popBackStack() },
+                onAreaClick = { areaName -> navController.navigate(Routes.areaPeople(areaName)) }
+            )
+        }
+
+        composable(
+            route = Routes.AREA_PEOPLE,
+            arguments = listOf(navArgument("areaName") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val areaName = backStackEntry.arguments?.getString("areaName").orEmpty()
+            val vm: CustomerListViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
+            val state by vm.uiState.collectAsState()
+            AreaPeopleScreen(
+                summaries = state.customers,
+                areaName = areaName,
+                onBack = { navController.popBackStack() },
+                onCustomerClick = { id -> navController.navigate(Routes.customerDetail(id)) }
             )
         }
 

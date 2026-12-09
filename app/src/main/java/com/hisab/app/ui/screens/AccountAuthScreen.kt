@@ -32,11 +32,16 @@ import android.util.Log
 import com.hisab.app.HisabApp
 import com.hisab.app.data.repository.AccountAuthException
 import com.hisab.app.data.repository.AccountSession
+import com.hisab.app.data.repository.AuthRepository
 import com.hisab.app.data.repository.RestoreSnapshot
+import com.hisab.app.ui.components.WeblowFooter
 import com.hisab.app.ui.theme.Cream
 import com.hisab.app.ui.theme.DarkTeal
 import com.hisab.app.worker.CloudSyncWorker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.io.IOException
+import java.nio.channels.UnresolvedAddressException
 
 @Composable
 fun AccountAuthScreen(
@@ -63,6 +68,8 @@ fun AccountAuthScreen(
             message = ""
             try {
                 action()
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: AccountAuthException) {
                 message = error.message ?: "অ্যাকাউন্টে প্রবেশ করা যায়নি।"
             } catch (error: Exception) {
@@ -126,6 +133,7 @@ fun AccountAuthScreen(
                                 val account = app.authRepository.register(name, mobile, email, pin)
                                 app.cloudSyncRepository.claimLegacyLocalData(account.userId)
                                 app.setAccountReady(account.userId, true)
+                                app.saveOfflineAccount(account, pin)
                                 CloudSyncWorker.enqueueImmediate(app)
                                 onAuthenticated(account)
                             }
@@ -157,6 +165,7 @@ fun AccountAuthScreen(
                                 app.authRepository.resetPin(mobile, email, code, pin)
                                 val account = app.authRepository.currentSession()
                                     ?: error("No active recovery session")
+                                app.saveOfflineAccount(account, pin)
                                 restoreFor = account
                                 mode = "recovery_restore"
                                 restoreSnapshot = app.cloudSyncRepository.download(account.userId)
@@ -206,11 +215,15 @@ fun AccountAuthScreen(
                     }
                     TextButton(onClick = {
                         withProgress {
-                            app.authRepository.signOut()
-                            app.setAccountReady(restoreFor?.userId.orEmpty(), false)
-                            restoreFor = null
-                            restoreSnapshot = null
-                            mode = "login"
+                            val ownerId = restoreFor?.userId
+                            try {
+                                app.authRepository.signOut()
+                            } finally {
+                                app.clearLocalSession(ownerId)
+                                restoreFor = null
+                                restoreSnapshot = null
+                                mode = "login"
+                            }
                         }
                     }) { Text("লগআউট করে ফিরে যান") }
                 }
@@ -220,7 +233,38 @@ fun AccountAuthScreen(
                     AuthField(pin, { pin = it }, "৪ সংখ্যার পিন", KeyboardType.NumberPassword, true)
                     PrimaryAction("লগইন", loading) {
                         withProgress {
-                            val account = app.authRepository.signIn(mobile, email, pin)
+                            if (!AuthRepository.isValidMobile(mobile)) {
+                                throw AccountAuthException("সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন।")
+                            }
+                            if (!AuthRepository.isValidPin(pin)) {
+                                throw AccountAuthException("৪ সংখ্যার পিন দিন।")
+                            }
+                            val account = try {
+                                app.authRepository.signIn(mobile, email, pin)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                val localAccount = app.offlineAccount() ?: run {
+                                    if (app.hasInternetConnection() && !error.isNetworkFailure()) throw error
+                                    throw AccountAuthException("প্রথমবার লগইন করতে ইন্টারনেট সংযোগ প্রয়োজন।")
+                                }
+                                if (localAccount.phone != AuthRepository.normalizePhone(mobile)) throw error
+                                if (!app.isAccountReady(localAccount.userId)) {
+                                    throw AccountAuthException("প্রথমবার হিসাব চালু করতে ইন্টারনেট সংযোগ প্রয়োজন।")
+                                }
+                                if (!app.verifyOfflinePin(localAccount, pin)) {
+                                    throw AccountAuthException("পিনটি সঠিক নয়।")
+                                }
+                                CloudSyncWorker.enqueueImmediate(app)
+                                onAuthenticated(localAccount)
+                                return@withProgress
+                            }
+                            app.saveOfflineAccount(account, pin)
+                            if (app.isAccountReady(account.userId)) {
+                                CloudSyncWorker.enqueueImmediate(app)
+                                onAuthenticated(account)
+                                return@withProgress
+                            }
                             restoreFor = account
                             restoreSnapshot = app.cloudSyncRepository.download(account.userId)
                             mode = "restore"
@@ -239,8 +283,19 @@ fun AccountAuthScreen(
                 Spacer(Modifier.height(12.dp))
                 CircularProgressIndicator()
             }
+            Spacer(Modifier.height(20.dp))
+            WeblowFooter()
         }
     }
+}
+
+private fun Throwable.isNetworkFailure(): Boolean {
+    var cause: Throwable? = this
+    while (cause != null) {
+        if (cause is IOException || cause is UnresolvedAddressException) return true
+        cause = cause.cause
+    }
+    return false
 }
 
 @Composable
