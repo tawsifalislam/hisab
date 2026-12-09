@@ -27,6 +27,7 @@ data class LedgerEntry(
     val type: EntryType,
     val amount: Double,
     val description: String,
+    val product: String? = null,
     val paymentMethod: PaymentMethod = PaymentMethod.CASH,
     @ColumnInfo(defaultValue = "'local'") val ownerId: String = "local",
     @ColumnInfo(defaultValue = "''") val syncId: String = UUID.randomUUID().toString(),

@@ -41,7 +41,7 @@ import com.hisab.app.data.local.entity.SyncTombstone
         Settings::class,
         SyncTombstone::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -111,13 +111,20 @@ abstract class HisabDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sales ADD COLUMN product TEXT")
+                db.execSQL("ALTER TABLE ledger_entries ADD COLUMN product TEXT")
+            }
+        }
+
         fun getInstance(context: Context): HisabDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     HisabDatabase::class.java,
                     "hisab.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
         }
     }

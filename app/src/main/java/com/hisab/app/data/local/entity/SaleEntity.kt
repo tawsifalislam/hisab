@@ -27,6 +27,7 @@ data class Sale(
     val isBaki: Boolean,
     val customerId: Long? = null,
     val description: String,
+    val product: String? = null,
     @ColumnInfo(defaultValue = "'local'") val ownerId: String = "local",
     @ColumnInfo(defaultValue = "''") val syncId: String = UUID.randomUUID().toString(),
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = System.currentTimeMillis()

@@ -28,6 +28,7 @@ data class CloudLedger(
     val type: String,
     val amount: Double,
     val description: String,
+    val product: String? = null,
     @SerialName("payment_method") val paymentMethod: String,
     @SerialName("updated_at") val updatedAt: Long
 )
@@ -65,6 +66,7 @@ data class CloudSale(
     @SerialName("is_baki") val isBaki: Boolean,
     @SerialName("customer_id") val customerId: String? = null,
     val description: String,
+    val product: String? = null,
     @SerialName("updated_at") val updatedAt: Long
 )
 
@@ -210,7 +212,7 @@ class CloudSyncRepository(
             val customerId = customerIds[entry.customerId]
                 ?: error("Ledger entry references a customer outside the active account.")
             CloudLedger(entry.syncId, ownerId, customerId, entry.date, entry.type.name, entry.amount,
-                entry.description, entry.paymentMethod.name, entry.updatedAt)
+                entry.description, entry.product, entry.paymentMethod.name, entry.updatedAt)
         }, "owner_id,id")
         upsert("dena_entries", denaDao.getAllOnce(ownerId).filter {
             denaTimes[it.syncId]?.let { updated -> it.updatedAt >= updated } ?: true
@@ -224,7 +226,7 @@ class CloudSyncRepository(
             saleTimes[it.syncId]?.let { updated -> it.updatedAt >= updated } ?: true
         }.map { sale ->
             CloudSale(sale.syncId, ownerId, sale.date, sale.amount, sale.isBaki,
-                sale.customerId?.let(customerIds::get), sale.description, sale.updatedAt)
+                sale.customerId?.let(customerIds::get), sale.description, sale.product, sale.updatedAt)
         }, "owner_id,id")
         upsert("expenses", expenseDao.getAllOnce(ownerId).filter {
             expenseTimes[it.syncId]?.let { updated -> it.updatedAt >= updated } ?: true
@@ -287,7 +289,8 @@ class CloudSyncRepository(
                 database.ledgerDao().insert(
                     LedgerEntry(id = oldLedger[cloud.id] ?: 0L, customerId = customerId, date = cloud.date,
                         type = EntryType.valueOf(cloud.type), amount = cloud.amount,
-                        description = cloud.description, paymentMethod = PaymentMethod.valueOf(cloud.paymentMethod),
+                        description = cloud.description, product = cloud.product,
+                        paymentMethod = PaymentMethod.valueOf(cloud.paymentMethod),
                         ownerId = ownerId, syncId = cloud.id, updatedAt = cloud.updatedAt)
                 )
             }
@@ -305,6 +308,7 @@ class CloudSyncRepository(
                 database.saleDao().insert(
                     Sale(id = oldSales[cloud.id] ?: 0L, date = cloud.date, amount = cloud.amount, isBaki = cloud.isBaki,
                         customerId = cloud.customerId?.let(customerIds::get), description = cloud.description,
+                        product = cloud.product,
                         ownerId = ownerId, syncId = cloud.id, updatedAt = cloud.updatedAt)
                 )
             }

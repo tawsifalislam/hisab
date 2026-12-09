@@ -35,10 +35,11 @@ class SalesViewModel(
         isBaki: Boolean,
         customerId: Long?,
         description: String,
+        product: String,
         onComplete: () -> Unit
     ) {
         viewModelScope.launch {
-            saleExpenseRepository.addSale(date, amount, isBaki, customerId, description)
+            saleExpenseRepository.addSale(date, amount, isBaki, customerId, description, product)
             onComplete()
         }
     }

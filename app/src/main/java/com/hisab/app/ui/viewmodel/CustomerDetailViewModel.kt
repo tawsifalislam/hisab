@@ -88,10 +88,11 @@ class CustomerDetailViewModel(
         type: EntryType,
         amount: Double,
         description: String,
+        product: String,
         paymentMethod: PaymentMethod
     ) {
         viewModelScope.launch {
-            customerRepository.addLedgerEntry(customerId, date, type, amount, description, paymentMethod)
+            customerRepository.addLedgerEntry(customerId, date, type, amount, description, product, paymentMethod)
         }
     }
 

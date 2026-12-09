@@ -79,6 +79,9 @@ create table if not exists public.sales (
         on delete set null (customer_id)
 );
 
+alter table public.sales add column if not exists product text;
+alter table public.baki_ledger_entries add column if not exists product text;
+
 create table if not exists public.expenses (
     id uuid not null,
     owner_id uuid not null references auth.users(id) on delete cascade,

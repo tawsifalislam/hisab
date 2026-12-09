@@ -12,11 +12,11 @@ interface LedgerDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(entry: LedgerEntry): Long
 
-    @Query("UPDATE ledger_entries SET customerId=:customerId, date=:date, type=:type, amount=:amount, description=:description, paymentMethod=:paymentMethod, syncId=:syncId, updatedAt=:updatedAt WHERE id=:id AND ownerId=:ownerId")
-    suspend fun updateOwned(id: Long, ownerId: String, customerId: Long, date: Long, type: com.hisab.app.data.local.entity.EntryType, amount: Double, description: String, paymentMethod: com.hisab.app.data.local.entity.PaymentMethod, syncId: String, updatedAt: Long)
+    @Query("UPDATE ledger_entries SET customerId=:customerId, date=:date, type=:type, amount=:amount, description=:description, product=:product, paymentMethod=:paymentMethod, syncId=:syncId, updatedAt=:updatedAt WHERE id=:id AND ownerId=:ownerId")
+    suspend fun updateOwned(id: Long, ownerId: String, customerId: Long, date: Long, type: com.hisab.app.data.local.entity.EntryType, amount: Double, description: String, product: String?, paymentMethod: com.hisab.app.data.local.entity.PaymentMethod, syncId: String, updatedAt: Long)
 
     suspend fun update(entry: LedgerEntry, ownerId: String) =
-        updateOwned(entry.id, ownerId, entry.customerId, entry.date, entry.type, entry.amount, entry.description, entry.paymentMethod, entry.syncId, System.currentTimeMillis())
+        updateOwned(entry.id, ownerId, entry.customerId, entry.date, entry.type, entry.amount, entry.description, entry.product, entry.paymentMethod, entry.syncId, System.currentTimeMillis())
 
     @Query("DELETE FROM ledger_entries WHERE id=:id AND ownerId=:ownerId")
     suspend fun deleteById(id: Long, ownerId: String)

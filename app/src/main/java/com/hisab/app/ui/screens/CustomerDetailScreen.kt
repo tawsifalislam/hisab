@@ -86,7 +86,7 @@ fun CustomerDetailScreen(
     onBack: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onMonthSelected: (Long?) -> Unit,
-    onAddEntry: (date: Long, type: EntryType, amount: Double, description: String, paymentMethod: PaymentMethod) -> Unit,
+    onAddEntry: (date: Long, type: EntryType, amount: Double, description: String, product: String, paymentMethod: PaymentMethod) -> Unit,
     onUpdateEntry: (LedgerEntry) -> Unit,
     onDeleteEntry: (LedgerEntry) -> Unit,
     onUpdateCustomer: (Customer) -> Unit,
@@ -296,6 +296,7 @@ fun CustomerDetailScreen(
                         PassbookEntryRow(
                             dateMillis = row.entry.date,
                             description = row.entry.description,
+                            product = row.entry.product.orEmpty(),
                             paymentMethodLabel = row.entry.paymentMethod.bengaliLabel,
                             isDebit = row.entry.type == EntryType.BAKI,
                             debitBadgeText = "+বাকি",
@@ -320,10 +321,10 @@ fun CustomerDetailScreen(
             initialEntry = editingEntry,
             initialType = newEntryType,
             onDismiss = { showEntryDialog = false },
-            onSave = { date, type, amount, desc, method ->
+            onSave = { date, type, amount, desc, product, method ->
                 val existing = editingEntry
                 if (existing == null) {
-                    onAddEntry(date, type, amount, desc, method)
+                    onAddEntry(date, type, amount, desc, product, method)
                 } else {
                     onUpdateEntry(
                         existing.copy(
@@ -331,6 +332,7 @@ fun CustomerDetailScreen(
                             type = type,
                             amount = amount,
                             description = desc,
+                            product = product.takeIf { it.isNotBlank() },
                             paymentMethod = method
                         )
                     )
@@ -476,7 +478,7 @@ private fun LedgerEntryFormDialog(
     initialEntry: LedgerEntry?,
     initialType: EntryType,
     onDismiss: () -> Unit,
-    onSave: (date: Long, type: EntryType, amount: Double, description: String, paymentMethod: PaymentMethod) -> Unit
+    onSave: (date: Long, type: EntryType, amount: Double, description: String, product: String, paymentMethod: PaymentMethod) -> Unit
 ) {
     var dateMillis by remember { mutableLongStateOf(initialEntry?.date ?: System.currentTimeMillis()) }
     var type by remember { mutableStateOf(initialEntry?.type ?: initialType) }
@@ -484,6 +486,7 @@ private fun LedgerEntryFormDialog(
         mutableStateOf(initialEntry?.amount?.let { BengaliFormat.formatNumber(it).replace(",", "") } ?: "")
     }
     var description by remember { mutableStateOf(initialEntry?.description ?: "") }
+    var product by remember { mutableStateOf(initialEntry?.product.orEmpty()) }
     var paymentMethod by remember { mutableStateOf(initialEntry?.paymentMethod ?: PaymentMethod.CASH) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -524,6 +527,16 @@ private fun LedgerEntryFormDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                if (type == EntryType.BAKI) {
+                    OutlinedTextField(
+                        value = product,
+                        onValueChange = { product = it },
+                        label = { Text("পণ্য (যেমন: চাল ৫ কেজি)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
                 Text("পেমেন্টের মাধ্যম", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PaymentMethod.entries.forEach { method ->
@@ -547,7 +560,7 @@ private fun LedgerEntryFormDialog(
                     if (amount == null || amount <= 0.0) {
                         error = "সঠিক টাকার অঙ্ক লিখুন"
                     } else {
-                        onSave(dateMillis, type, amount, description, paymentMethod)
+                        onSave(dateMillis, type, amount, description, product, paymentMethod)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = DarkTeal)

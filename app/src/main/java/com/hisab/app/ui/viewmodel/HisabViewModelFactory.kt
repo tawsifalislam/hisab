@@ -32,6 +32,8 @@ class HisabViewModelFactory(
                 CustomerDetailViewModel(entityId, repositories.customer, repositories.settings) as T
             modelClass.isAssignableFrom(DailyReportViewModel::class.java) ->
                 DailyReportViewModel(repositories.saleExpense) as T
+            modelClass.isAssignableFrom(MonthlyHisabViewModel::class.java) ->
+                MonthlyHisabViewModel(repositories.saleExpense, repositories.customer) as T
             modelClass.isAssignableFrom(SupplierListViewModel::class.java) ->
                 SupplierListViewModel(repositories.supplier) as T
             modelClass.isAssignableFrom(SupplierDetailViewModel::class.java) ->

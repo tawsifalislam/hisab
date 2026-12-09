@@ -21,6 +21,7 @@ import com.hisab.app.ui.screens.DailyReportScreen
 import com.hisab.app.ui.screens.ExpenseScreen
 import com.hisab.app.ui.screens.HalkhataScreen
 import com.hisab.app.ui.screens.HomeScreen
+import com.hisab.app.ui.screens.MonthlyHisabScreen
 import com.hisab.app.ui.screens.RemindersScreen
 import com.hisab.app.ui.screens.SalesScreen
 import com.hisab.app.ui.screens.SettingsScreen
@@ -35,6 +36,7 @@ import com.hisab.app.ui.viewmodel.ExpenseViewModel
 import com.hisab.app.ui.viewmodel.HalkhataViewModel
 import com.hisab.app.ui.viewmodel.HisabViewModelFactory
 import com.hisab.app.ui.viewmodel.HomeViewModel
+import com.hisab.app.ui.viewmodel.MonthlyHisabViewModel
 import com.hisab.app.ui.viewmodel.RemindersViewModel
 import com.hisab.app.ui.viewmodel.SalesViewModel
 import com.hisab.app.ui.viewmodel.SettingsViewModel
@@ -52,6 +54,7 @@ object Routes {
     const val DENA_LIST = "dena_list"
     const val SUPPLIER_DETAIL = "supplier_detail/{supplierId}"
     const val DAILY_REPORT = "daily_report"
+    const val MONTHLY_HISAB = "monthly_hisab"
     const val CASH_RECONCILIATION = "cash_reconciliation"
     const val REMINDERS = "reminders"
     const val BULK_TAGADA = "bulk_tagada"
@@ -91,6 +94,7 @@ fun HisabNavGraph(
                 onNavigateAreaBaki = { navController.navigate(Routes.AREA_BAKI) },
                 onNavigateDena = { navController.navigate(Routes.DENA_LIST) },
                 onNavigateDailyReport = { navController.navigate(Routes.DAILY_REPORT) },
+                onNavigateMonthlyHisab = { navController.navigate(Routes.MONTHLY_HISAB) },
                 onNavigateCashReconciliation = { navController.navigate(Routes.CASH_RECONCILIATION) },
                 onNavigateReminders = { navController.navigate(Routes.REMINDERS) },
                 onNavigateHalkhata = { navController.navigate(Routes.HALKHATA) },
@@ -225,6 +229,17 @@ fun HisabNavGraph(
                 uiState = state,
                 onBack = { navController.popBackStack() },
                 onDateSelected = vm::selectDate
+            )
+        }
+
+        composable(Routes.MONTHLY_HISAB) {
+            val vm: MonthlyHisabViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
+            val state by vm.uiState.collectAsState()
+            MonthlyHisabScreen(
+                uiState = state,
+                onBack = { navController.popBackStack() },
+                onMonthSelected = vm::selectMonth,
+                onCustomerSelected = vm::selectCustomer
             )
         }
 

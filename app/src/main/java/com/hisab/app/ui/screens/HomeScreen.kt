@@ -85,6 +85,7 @@ fun HomeScreen(
     onNavigateAreaBaki: () -> Unit,
     onNavigateDena: () -> Unit,
     onNavigateDailyReport: () -> Unit,
+    onNavigateMonthlyHisab: () -> Unit,
     onNavigateCashReconciliation: () -> Unit,
     onNavigateReminders: () -> Unit,
     onNavigateHalkhata: () -> Unit,
@@ -305,6 +306,10 @@ fun HomeScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickActionTile("দৈনিক হিসাব", Icons.Default.Assessment, DarkTeal, Modifier.weight(1f), onNavigateDailyReport)
                         QuickActionTile("ক্যাশ মেলানো", Icons.Default.AccountBalanceWallet, JomaGreen, Modifier.weight(1f), onNavigateCashReconciliation)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickActionTile("মাসিক হিসাব", Icons.Default.Assessment, JomaGreen, Modifier.weight(1f), onNavigateMonthlyHisab)
+                        Spacer(Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickActionTile("হালখাতা প্যাকেজ", Icons.Default.AutoAwesome, Gold, Modifier.weight(1f), onNavigateHalkhata)

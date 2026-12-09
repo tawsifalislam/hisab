@@ -309,6 +309,7 @@ fun PartyFormDialog(
 fun PassbookEntryRow(
     dateMillis: Long,
     description: String,
+    product: String = "",
     paymentMethodLabel: String,
     isDebit: Boolean,
     debitBadgeText: String,
@@ -364,6 +365,14 @@ fun PassbookEntryRow(
                         text = description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary
+                    )
+                }
+                if (product.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "পণ্য: $product",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
                     )
                 }
                 Spacer(modifier = Modifier.height(3.dp))

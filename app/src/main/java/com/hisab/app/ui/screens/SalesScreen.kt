@@ -70,12 +70,13 @@ import com.hisab.app.util.BengaliFormat
 fun SalesScreen(
     uiState: SalesUiState,
     onBack: () -> Unit,
-    onAddSale: (date: Long, amount: Double, isBaki: Boolean, customerId: Long?, description: String, onDone: () -> Unit) -> Unit,
+    onAddSale: (date: Long, amount: Double, isBaki: Boolean, customerId: Long?, description: String, product: String, onDone: () -> Unit) -> Unit,
     onQuickAddCustomer: (name: String, phone: String, village: String, onCreated: (Long) -> Unit) -> Unit,
     onDeleteSale: (Sale) -> Unit
 ) {
     var amountText by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var product by remember { mutableStateOf("") }
     var isBaki by remember { mutableStateOf(false) }
     var selectedCustomerId by remember { mutableStateOf<Long?>(null) }
     var dateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -121,6 +122,14 @@ fun SalesScreen(
                             onValueChange = { amountText = it; errorMessage = null },
                             label = { Text("টাকার অঙ্ক (৳)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedTextField(
+                            value = product,
+                            onValueChange = { product = it },
+                            label = { Text("পণ্য (যেমন: চাল ৫ কেজি)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -211,9 +220,10 @@ fun SalesScreen(
                                     amount == null || amount <= 0.0 -> errorMessage = "সঠিক টাকার অঙ্ক লিখুন"
                                     isBaki && selectedCustomerId == null -> errorMessage = "বাকি বিক্রির জন্য কাস্টমার বেছে নিন"
                                     else -> {
-                                        onAddSale(dateMillis, amount, isBaki, selectedCustomerId, description) {
+                                        onAddSale(dateMillis, amount, isBaki, selectedCustomerId, description, product) {
                                             amountText = ""
                                             description = ""
+                                            product = ""
                                             errorMessage = null
                                         }
                                     }
@@ -283,6 +293,7 @@ fun SalesScreen(
                                 Text(
                                     text = buildString {
                                         append(sale.description.ifBlank { "বিক্রি" })
+                                        if (!sale.product.isNullOrBlank()) append(" • ${sale.product}")
                                         if (!customerName.isNullOrBlank()) append(" — $customerName")
                                     },
                                     style = MaterialTheme.typography.bodyMedium,

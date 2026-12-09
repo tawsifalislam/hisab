@@ -12,11 +12,11 @@ interface SaleDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(sale: Sale): Long
 
-    @Query("UPDATE sales SET date=:date, amount=:amount, isBaki=:isBaki, customerId=:customerId, description=:description, syncId=:syncId, updatedAt=:updatedAt WHERE id=:id AND ownerId=:ownerId")
-    suspend fun updateOwned(id: Long, ownerId: String, date: Long, amount: Double, isBaki: Boolean, customerId: Long?, description: String, syncId: String, updatedAt: Long)
+    @Query("UPDATE sales SET date=:date, amount=:amount, isBaki=:isBaki, customerId=:customerId, description=:description, product=:product, syncId=:syncId, updatedAt=:updatedAt WHERE id=:id AND ownerId=:ownerId")
+    suspend fun updateOwned(id: Long, ownerId: String, date: Long, amount: Double, isBaki: Boolean, customerId: Long?, description: String, product: String?, syncId: String, updatedAt: Long)
 
     suspend fun update(sale: Sale, ownerId: String) =
-        updateOwned(sale.id, ownerId, sale.date, sale.amount, sale.isBaki, sale.customerId, sale.description, sale.syncId, System.currentTimeMillis())
+        updateOwned(sale.id, ownerId, sale.date, sale.amount, sale.isBaki, sale.customerId, sale.description, sale.product, sale.syncId, System.currentTimeMillis())
 
     @Query("DELETE FROM sales WHERE id=:id AND ownerId=:ownerId")
     suspend fun deleteById(id: Long, ownerId: String)

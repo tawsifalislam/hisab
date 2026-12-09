@@ -95,6 +95,8 @@ class CustomerRepository(private val database: HisabDatabase, private val ownerI
 
     fun observeAllCustomers(): Flow<List<Customer>> = customerDao.observeAll(ownerId)
 
+    fun observeAllLedgerEntries(): Flow<List<LedgerEntry>> = ledgerDao.observeAll(ownerId)
+
     suspend fun getCustomerById(customerId: Long): Customer? = customerDao.getById(customerId, ownerId)
 
     fun observeTotalBaki(): Flow<Double> {
@@ -188,6 +190,7 @@ class CustomerRepository(private val database: HisabDatabase, private val ownerI
         type: EntryType,
         amount: Double,
         description: String,
+        product: String? = null,
         paymentMethod: PaymentMethod
     ): Long {
         require(customerDao.getById(customerId, ownerId) != null) {
@@ -200,6 +203,7 @@ class CustomerRepository(private val database: HisabDatabase, private val ownerI
                 type = type,
                 amount = amount,
                 description = description.trim(),
+                product = product?.trim()?.takeIf { it.isNotEmpty() },
                 paymentMethod = paymentMethod,
                 ownerId = ownerId
             )
@@ -207,7 +211,14 @@ class CustomerRepository(private val database: HisabDatabase, private val ownerI
     }
 
     suspend fun updateLedgerEntry(entry: LedgerEntry) {
-        ledgerDao.update(entry.copy(description = entry.description.trim(), ownerId = ownerId), ownerId)
+        ledgerDao.update(
+            entry.copy(
+                description = entry.description.trim(),
+                product = entry.product?.trim()?.takeIf { it.isNotEmpty() },
+                ownerId = ownerId
+            ),
+            ownerId
+        )
     }
 
     suspend fun deleteLedgerEntry(entry: LedgerEntry) {

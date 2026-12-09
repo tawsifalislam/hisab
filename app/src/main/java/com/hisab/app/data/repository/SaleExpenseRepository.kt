@@ -69,7 +69,8 @@ class SaleExpenseRepository(private val database: HisabDatabase, private val own
         amount: Double,
         isBaki: Boolean,
         customerId: Long?,
-        description: String
+        description: String,
+        product: String? = null
     ): Long {
         if (isBaki && customerId != null) {
             require(customerDao.getById(customerId, ownerId) != null) {
@@ -78,6 +79,7 @@ class SaleExpenseRepository(private val database: HisabDatabase, private val own
         }
         return database.withTransaction {
             val cleanDescription = description.trim()
+            val cleanProduct = product?.trim()?.takeIf { it.isNotEmpty() }
             val saleId = saleDao.insert(
                 Sale(
                     date = date,
@@ -85,6 +87,7 @@ class SaleExpenseRepository(private val database: HisabDatabase, private val own
                     isBaki = isBaki,
                     customerId = if (isBaki) customerId else null,
                     description = cleanDescription,
+                    product = cleanProduct,
                     ownerId = ownerId
                 )
             )
@@ -96,6 +99,7 @@ class SaleExpenseRepository(private val database: HisabDatabase, private val own
                         type = EntryType.BAKI,
                         amount = amount,
                         description = cleanDescription.ifBlank { "বাকি বিক্রি" },
+                        product = cleanProduct,
                         paymentMethod = PaymentMethod.CASH,
                         ownerId = ownerId
                     )
