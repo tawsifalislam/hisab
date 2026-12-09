@@ -234,7 +234,8 @@ class CustomerRepository(private val database: HisabDatabase, private val ownerI
         amount: Double,
         type: EntryType,
         date: Long,
-        description: String
+        description: String,
+        product: String = ""
     ): Long {
         return database.withTransaction {
             val existing = findMatchingCustomer(name, village)
@@ -253,6 +254,7 @@ class CustomerRepository(private val database: HisabDatabase, private val ownerI
                     type = type,
                     amount = amount,
                     description = description.trim().ifBlank { "ভয়েস এন্ট্রি" },
+                    product = product.trim().takeIf { it.isNotEmpty() },
                     paymentMethod = PaymentMethod.CASH,
                     ownerId = ownerId
                 )

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AddShoppingCart
@@ -51,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -90,7 +93,7 @@ fun HomeScreen(
     onNavigateReminders: () -> Unit,
     onNavigateHalkhata: () -> Unit,
     onNavigateSettings: () -> Unit,
-    onSaveVoiceCommand: (DashboardVoiceDraft, Double, String, String, String, (String?) -> Unit) -> Unit
+    onSaveVoiceCommand: (DashboardVoiceDraft, Double, String, String, String, String, (String?) -> Unit) -> Unit
 ) {
     var showVoiceCommand by remember { mutableStateOf(false) }
     Scaffold(
@@ -99,11 +102,19 @@ fun HomeScreen(
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = R.drawable.hisab_logo),
-                            contentDescription = "হিসাব",
-                            modifier = Modifier.size(34.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .padding(3.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.hisab_logo),
+                                contentDescription = "হিসাব",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
@@ -327,8 +338,8 @@ fun HomeScreen(
             DashboardVoiceCommandDialog(
                 knownCustomers = uiState.knownCustomers,
                 onDismiss = { showVoiceCommand = false },
-                onSave = { draft, amount, name, village, description, onResult ->
-                    onSaveVoiceCommand(draft, amount, name, village, description) { error ->
+                onSave = { draft, amount, name, village, description, product, onResult ->
+                    onSaveVoiceCommand(draft, amount, name, village, description, product) { error ->
                         if (error == null) showVoiceCommand = false
                         onResult(error)
                     }

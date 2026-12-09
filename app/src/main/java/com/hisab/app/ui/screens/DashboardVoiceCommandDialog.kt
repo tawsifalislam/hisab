@@ -10,25 +10,58 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,19 +69,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.hisab.app.data.local.entity.Customer
+import com.hisab.app.ui.theme.PrimaryGreen
+import com.hisab.app.ui.theme.TextPrimary
 import com.hisab.app.util.BengaliFormat
 import com.hisab.app.util.BengaliVoiceParser
 import com.hisab.app.util.DashboardVoiceAction
 import com.hisab.app.util.DashboardVoiceDraft
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun DashboardVoiceCommandDialog(
@@ -60,6 +101,7 @@ fun DashboardVoiceCommandDialog(
         name: String,
         village: String,
         description: String,
+        product: String,
         onResult: (String?) -> Unit
     ) -> Unit
 ) {
@@ -80,9 +122,19 @@ fun DashboardVoiceCommandDialog(
     var isSaving by remember { mutableStateOf(false) }
     var startedAt by remember { mutableLongStateOf(0L) }
     var stopRequested by remember { mutableStateOf(false) }
+    var preferredAction by remember { mutableStateOf(DashboardVoiceAction.BAKI) }
+    var showVoiceSettings by remember { mutableStateOf(false) }
 
     fun makeDraft(text: String) {
-        draft = BengaliVoiceParser.parseDashboardCommand(text, knownCustomers)
+        val parsedDraft = BengaliVoiceParser.parseDashboardCommand(text, knownCustomers)
+        draft = parsedDraft.copy(
+            action = when (parsedDraft.action) {
+                DashboardVoiceAction.BAKI_JOMA,
+                DashboardVoiceAction.SALE,
+                DashboardVoiceAction.EXPENSE -> parsedDraft.action
+                else -> preferredAction
+            }
+        )
         liveTranscript = text
     }
 
@@ -263,73 +315,261 @@ fun DashboardVoiceCommandDialog(
                 ) { Text("এখন নয়") }
             }
         )
-    } else {
-        val currentDraft = draft
-        if (currentDraft == null) {
-            AlertDialog(
-                onDismissRequest = onDismiss,
-                title = { Text("কথা বলে হিসাব যোগ", fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            if (listening) "শুনছি… ধীরে ও স্পষ্ট করে বলুন। সর্বোচ্চ ৬০ সেকেন্ড শুনবে।"
-                            else "মাইক্রোফোন চালু করে বলুন: নতুন বাকি রহিম করিমগঞ্জ পাঁচশো টাকা বাকি",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        if (liveTranscript.isNotBlank()) {
-                            Text(
-                                text = "শোনা যাচ্ছে: $liveTranscript",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    }
-                },
-                confirmButton = {
-                    if (listening) {
-                        Button(
-                            onClick = {
-                                stopRequested = true
-                                listening = false
-                                recognizer?.stopListening()
-                                if (recognizer == null) makeDraft(liveTranscript)
-                            }
-                        ) { Text("শোনা বন্ধ") }
-                    } else {
-                        Button(onClick = ::startListening) { Text("আবার শুনুন") }
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = onDismiss) { Text("বন্ধ করুন") }
+    }
+
+    val currentDraft = draft
+    if (!showPermissionExplanation && currentDraft == null) {
+        VoiceListeningScreen(
+            listening = listening,
+            liveTranscript = liveTranscript,
+            errorMessage = errorMessage,
+            preferredAction = preferredAction,
+            onPreferredActionChange = { preferredAction = it },
+            onDismiss = onDismiss,
+            onOpenSettings = { showVoiceSettings = true },
+            onStartListening = ::startListening,
+            onStopListening = {
+                stopRequested = true
+                listening = false
+                recognizer?.stopListening()
+                if (recognizer == null) makeDraft(liveTranscript)
+            }
+        )
+    } else if (!showPermissionExplanation && currentDraft != null) {
+        DashboardVoiceConfirmationDialog(
+            draft = currentDraft,
+            knownCustomers = knownCustomers,
+            errorMessage = errorMessage,
+            isSaving = isSaving,
+            onDismiss = onDismiss,
+            onRetry = ::startListening,
+            onSave = { action, customerId, amount, name, village, description, product ->
+                val confirmedDraft = currentDraft.copy(
+                    action = action,
+                    matchedCustomerId = customerId
+                )
+                isSaving = true
+                errorMessage = null
+                onSave(confirmedDraft, amount, name, village, description, product) { error ->
+                    isSaving = false
+                    errorMessage = error
                 }
-            )
-        } else {
-            DashboardVoiceConfirmationDialog(
-                draft = currentDraft,
-                knownCustomers = knownCustomers,
-                errorMessage = errorMessage,
-                isSaving = isSaving,
-                onDismiss = onDismiss,
-                onRetry = ::startListening,
-                onSave = { action, customerId, amount, name, village, description ->
-                    val confirmedDraft = currentDraft.copy(
-                        action = action,
-                        matchedCustomerId = customerId
+            }
+        )
+    }
+
+    if (showVoiceSettings) {
+        AlertDialog(
+            onDismissRequest = { showVoiceSettings = false },
+            title = { Text("ভয়েস সেটিংস", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("ভাষা: বাংলা")
+                    Text("সর্বোচ্চ শোনার সময়: ৬০ সেকেন্ড")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showVoiceSettings = false }) { Text("ঠিক আছে") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun VoiceListeningScreen(
+    listening: Boolean,
+    liveTranscript: String,
+    errorMessage: String?,
+    preferredAction: DashboardVoiceAction,
+    onPreferredActionChange: (DashboardVoiceAction) -> Unit,
+    onDismiss: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onStartListening: () -> Unit,
+    onStopListening: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.White,
+            shape = RectangleShape
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .background(Color.White)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "বন্ধ করুন")
+                    }
+                    Text(
+                        text = "কথা বলে হিসাব যোগ",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
                     )
-                    isSaving = true
-                    errorMessage = null
-                    onSave(confirmedDraft, amount, name, village, description) { error ->
-                        isSaving = false
-                        errorMessage = error
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "ভয়েস সেটিংস")
                     }
                 }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    FilterChip(
+                        selected = preferredAction == DashboardVoiceAction.BAKI,
+                        onClick = { onPreferredActionChange(DashboardVoiceAction.BAKI) },
+                        label = { Text("বাকি") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color(0xFFF1F2F1),
+                            labelColor = TextPrimary,
+                            selectedContainerColor = PrimaryGreen,
+                            selectedLabelColor = Color.White
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = preferredAction == DashboardVoiceAction.BAKI_JOMA,
+                        onClick = { onPreferredActionChange(DashboardVoiceAction.BAKI_JOMA) },
+                        label = { Text("জমা") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color(0xFFF1F2F1),
+                            labelColor = TextPrimary,
+                            selectedContainerColor = PrimaryGreen,
+                            selectedLabelColor = Color.White
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = if (listening) "শুনছি..." else "শুনতে প্রস্তুত",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        text = "যেমন বলুন “রহিম ৫০০ টাকা বাকি”",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    if (liveTranscript.isNotBlank()) {
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = "শোনা যাচ্ছে: $liveTranscript",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PrimaryGreen,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    errorMessage?.let {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                VoiceMicButton(
+                    listening = listening,
+                    onClick = if (listening) onStopListening else onStartListening
+                )
+                Button(
+                    onClick = if (listening) onStopListening else onStartListening,
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(top = 12.dp)
+                ) {
+                    Text(if (listening) "শোনা বন্ধ" else "আবার শুনুন")
+                }
+                Text(
+                    text = "সর্বোচ্চ ৬০ সেকেন্ড শুনবে।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceMicButton(listening: Boolean, onClick: () -> Unit) {
+    val transition = rememberInfiniteTransition(label = "voice-mic-pulse")
+    val pulse by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (listening) 1.18f else 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "voice-mic-pulse-scale"
+    )
+    Box(
+        modifier = Modifier.size(156.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (listening) {
+            Box(
+                modifier = Modifier
+                    .size(132.dp)
+                    .graphicsLayer {
+                        scaleX = pulse
+                        scaleY = pulse
+                    }
+                    .border(2.dp, PrimaryGreen.copy(alpha = 0.35f), CircleShape)
+            )
+        }
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(88.dp)
+                .clip(CircleShape)
+                .background(PrimaryGreen)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Mic,
+                contentDescription = "মাইক্রোফোন",
+                tint = Color.White,
+                modifier = Modifier.size(42.dp)
             )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun DashboardVoiceConfirmationDialog(
     draft: DashboardVoiceDraft,
@@ -338,7 +578,7 @@ private fun DashboardVoiceConfirmationDialog(
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
-    onSave: (DashboardVoiceAction, Long?, Double, String, String, String) -> Unit
+    onSave: (DashboardVoiceAction, Long?, Double, String, String, String, String) -> Unit
 ) {
     var action by remember(draft.rawText) { mutableStateOf(draft.action) }
     var name by remember(draft.rawText) { mutableStateOf(draft.name) }
@@ -349,7 +589,25 @@ private fun DashboardVoiceConfirmationDialog(
         mutableStateOf(draft.amount?.let { it.toLong().toString() } ?: "")
     }
     var description by remember(draft.rawText) { mutableStateOf(draft.description) }
+    var product by remember(draft.rawText) { mutableStateOf("") }
     var validationError by remember(draft.rawText) { mutableStateOf<String?>(null) }
+    val focusScope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
+    val nameRequester = remember { BringIntoViewRequester() }
+    val villageRequester = remember { BringIntoViewRequester() }
+    val productRequester = remember { BringIntoViewRequester() }
+    val descriptionRequester = remember { BringIntoViewRequester() }
+    val amountRequester = remember { BringIntoViewRequester() }
+
+    fun bringFieldIntoView(requester: BringIntoViewRequester): Modifier =
+        Modifier
+            .bringIntoViewRequester(requester)
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    focusScope.launch { requester.bringIntoView() }
+                }
+            }
+
     val amount = BengaliFormat.parseAmount(amountText)
     val selectedCustomer = knownCustomers.firstOrNull { it.id == selectedCustomerId }
     val canSave = action != null && amount != null && amount > 0 && when (action) {
@@ -364,7 +622,9 @@ private fun DashboardVoiceConfirmationDialog(
         title = { Text("হিসাবটি নিশ্চিত করুন", fontWeight = FontWeight.Bold) },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .imePadding()
+                    .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
@@ -396,7 +656,7 @@ private fun DashboardVoiceConfirmationDialog(
                         },
                         label = { Text("নাম") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().then(bringFieldIntoView(nameRequester))
                     )
                     OutlinedTextField(
                         value = village,
@@ -407,7 +667,7 @@ private fun DashboardVoiceConfirmationDialog(
                         },
                         label = { Text("গ্রাম / এলাকা") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().then(bringFieldIntoView(villageRequester))
                     )
                 } else if (action == DashboardVoiceAction.BAKI_JOMA) {
                     ExposedDropdownMenuBox(
@@ -456,7 +716,20 @@ private fun DashboardVoiceConfirmationDialog(
                         onValueChange = { description = it },
                         label = { Text("বিবরণ (ঐচ্ছিক)") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(bringFieldIntoView(descriptionRequester))
+                    )
+                }
+                if (action != DashboardVoiceAction.EXPENSE) {
+                    OutlinedTextField(
+                        value = product,
+                        onValueChange = { product = it },
+                        label = { Text("পণ্য (ঐচ্ছিক)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(bringFieldIntoView(productRequester))
                     )
                 }
                 OutlinedTextField(
@@ -465,7 +738,9 @@ private fun DashboardVoiceConfirmationDialog(
                     label = { Text("টাকার অঙ্ক (৳)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(bringFieldIntoView(amountRequester))
                 )
                 Text(
                     text = "সংরক্ষণের আগে নাম, গ্রাম, টাকা ও হিসাবের ধরন মিলিয়ে নিন।",
@@ -498,7 +773,8 @@ private fun DashboardVoiceConfirmationDialog(
                             parsedAmount,
                             name.trim(),
                             village.trim(),
-                            description.trim()
+                            description.trim(),
+                            product.trim()
                         )
                     }
                 }

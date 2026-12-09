@@ -68,6 +68,7 @@ class HomeViewModel(
         name: String,
         village: String,
         description: String,
+        product: String,
         onResult: (String?) -> Unit
     ) {
         viewModelScope.launch {
@@ -80,7 +81,8 @@ class HomeViewModel(
                         amount = amount,
                         type = EntryType.BAKI,
                         date = System.currentTimeMillis(),
-                        description = description
+                        description = description,
+                        product = product
                     )
                     DashboardVoiceAction.BAKI_JOMA -> {
                         val customerId = draft.matchedCustomerId
@@ -99,6 +101,7 @@ class HomeViewModel(
                             type = EntryType.JOMA,
                             amount = amount,
                             description = description.ifBlank { "ভয়েসে বাকি জমা" },
+                            product = product,
                             paymentMethod = PaymentMethod.CASH
                         )
                     }
@@ -107,7 +110,8 @@ class HomeViewModel(
                         amount = amount,
                         isBaki = false,
                         customerId = null,
-                        description = description
+                        description = description,
+                        product = product
                     )
                     DashboardVoiceAction.EXPENSE -> saleExpenseRepository.addExpense(
                         date = System.currentTimeMillis(),
