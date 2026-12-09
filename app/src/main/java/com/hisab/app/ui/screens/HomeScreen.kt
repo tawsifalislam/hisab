@@ -61,11 +61,13 @@ import com.hisab.app.ui.components.SummaryStatCard
 import com.hisab.app.ui.theme.BrightTeal
 import com.hisab.app.ui.theme.Cream
 import com.hisab.app.ui.theme.DarkTeal
+import com.hisab.app.ui.theme.DarkTealContainer
 import com.hisab.app.ui.theme.DividerColor
 import com.hisab.app.ui.theme.Gold
 import com.hisab.app.ui.theme.JomaGreen
 import com.hisab.app.ui.theme.OverdueRed
 import com.hisab.app.ui.theme.OverdueRedBg
+import com.hisab.app.ui.theme.PrimaryLight
 import com.hisab.app.ui.theme.TextPrimary
 import com.hisab.app.ui.theme.TextSecondary
 import com.hisab.app.ui.viewmodel.HomeUiState
@@ -97,7 +99,7 @@ fun HomeScreen(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
-                            painter = painterResource(id = R.drawable.hisab_logo_teal),
+                            painter = painterResource(id = R.drawable.hisab_logo),
                             contentDescription = "হিসাব",
                             modifier = Modifier.size(34.dp)
                         )
@@ -111,7 +113,7 @@ fun HomeScreen(
                             Text(
                                 text = "স্বাগতম, $accountName",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = BrightTeal
+                                color = PrimaryLight
                             )
                         }
                     }
@@ -125,7 +127,7 @@ fun HomeScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = DarkTeal,
+                    containerColor = DarkTealContainer,
                     titleContentColor = Color.White,
                     actionIconContentColor = Color.White
                 )

@@ -64,6 +64,7 @@ import com.hisab.app.ui.components.HisabTopBar
 import com.hisab.app.ui.components.SummaryStatCard
 import com.hisab.app.ui.theme.Cream
 import com.hisab.app.ui.theme.DarkTeal
+import com.hisab.app.ui.theme.DarkTealContainer
 import com.hisab.app.ui.theme.DividerColor
 import com.hisab.app.ui.theme.Gold
 import com.hisab.app.ui.theme.JomaGreen
@@ -114,7 +115,7 @@ fun HalkhataScreen(
         ) {
             TabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = DarkTeal,
+                containerColor = DarkTealContainer,
                 contentColor = Color.White
             ) {
                 tabs.forEachIndexed { idx, title ->

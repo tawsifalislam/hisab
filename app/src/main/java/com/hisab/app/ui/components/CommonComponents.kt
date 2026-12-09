@@ -57,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hisab.app.ui.theme.DarkTeal
+import com.hisab.app.ui.theme.DarkTealContainer
 import com.hisab.app.ui.theme.DividerColor
 import com.hisab.app.ui.theme.JomaGreen
 import com.hisab.app.ui.theme.JomaGreenBg
@@ -94,7 +95,7 @@ fun HisabTopBar(
         },
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = DarkTeal,
+            containerColor = DarkTealContainer,
             titleContentColor = Color.White,
             navigationIconContentColor = Color.White,
             actionIconContentColor = Color.White

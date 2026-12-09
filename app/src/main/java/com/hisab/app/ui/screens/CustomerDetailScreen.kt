@@ -69,9 +69,11 @@ import com.hisab.app.ui.components.PassbookEntryRow
 import com.hisab.app.ui.theme.BrightTeal
 import com.hisab.app.ui.theme.Cream
 import com.hisab.app.ui.theme.DarkTeal
+import com.hisab.app.ui.theme.DarkTealContainer
 import com.hisab.app.ui.theme.JomaGreen
 import com.hisab.app.ui.theme.OverdueRed
 import com.hisab.app.ui.theme.OverdueRedBg
+import com.hisab.app.ui.theme.PrimaryLight
 import com.hisab.app.ui.theme.TextSecondary
 import com.hisab.app.ui.viewmodel.CustomerDetailUiState
 import com.hisab.app.util.BengaliFormat
@@ -165,7 +167,7 @@ fun CustomerDetailScreen(
                 .padding(padding)
         ) {
             // Customer Header Card
-            Surface(color = DarkTeal, modifier = Modifier.fillMaxWidth()) {
+            Surface(color = DarkTealContainer, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -182,7 +184,7 @@ fun CustomerDetailScreen(
                             Text(
                                 text = "ফোন: ${BengaliFormat.toBengaliDigits(customer.phone.ifBlank { "-" })} • গ্রাম: ${customer.village.ifBlank { "-" }}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = BrightTeal
+                                color = PrimaryLight
                             )
                         }
                         IconButton(

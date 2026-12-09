@@ -50,6 +50,7 @@ import com.hisab.app.ui.components.HisabTopBar
 import com.hisab.app.ui.components.WeblowFooter
 import com.hisab.app.ui.theme.Cream
 import com.hisab.app.ui.theme.DarkTeal
+import com.hisab.app.ui.theme.DarkTealContainer
 import com.hisab.app.ui.theme.DividerColor
 import com.hisab.app.ui.theme.JomaGreen
 import com.hisab.app.ui.theme.OverdueRed
@@ -303,7 +304,7 @@ fun SettingsScreen(
 
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkTeal),
+                    colors = CardDefaults.cardColors(containerColor = DarkTealContainer),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Column(
@@ -313,7 +314,7 @@ fun SettingsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.wordmark_teal),
+                            painter = painterResource(id = R.drawable.hisab_logo),
                             contentDescription = "হিসাব ওয়ার্ডমার্ক",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.size(120.dp)

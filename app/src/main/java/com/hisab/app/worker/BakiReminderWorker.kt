@@ -60,7 +60,7 @@ class BakiReminderWorker(
         )
 
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.hisab_logo_teal)
+            .setSmallIcon(R.drawable.hisab_logo)
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))

@@ -36,10 +36,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.hisab.app.R
-import com.hisab.app.ui.theme.BrightTeal
 import com.hisab.app.ui.theme.Cream
 import com.hisab.app.ui.theme.DarkTeal
 import com.hisab.app.ui.theme.OverdueRed
+import com.hisab.app.ui.theme.TextPrimary
 import com.hisab.app.ui.theme.TextSecondary
 
 @Composable
@@ -47,7 +47,7 @@ fun SplashScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkTeal),
+            .background(Cream),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -56,7 +56,7 @@ fun SplashScreen() {
             modifier = Modifier.padding(32.dp)
         ) {
             Image(
-                painter = painterResource(id = R.drawable.wordmark_teal),
+                painter = painterResource(id = R.drawable.hisab_logo),
                 contentDescription = "হিসাব লোগো",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(200.dp)
@@ -65,7 +65,7 @@ fun SplashScreen() {
             Text(
                 text = "দোকানের হিসাব ও হালখাতা",
                 style = MaterialTheme.typography.titleMedium,
-                color = BrightTeal,
+                color = TextPrimary,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -89,7 +89,7 @@ fun PinLockScreen(
         verticalArrangement = Arrangement.Center
     ) {
         Image(
-            painter = painterResource(id = R.drawable.wordmark_teal),
+            painter = painterResource(id = R.drawable.hisab_logo),
             contentDescription = "হিসাব",
             modifier = Modifier.size(110.dp)
         )

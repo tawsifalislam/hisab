@@ -66,9 +66,11 @@ import com.hisab.app.ui.components.PassbookEntryRow
 import com.hisab.app.ui.theme.BrightTeal
 import com.hisab.app.ui.theme.Cream
 import com.hisab.app.ui.theme.DarkTeal
+import com.hisab.app.ui.theme.DarkTealContainer
 import com.hisab.app.ui.theme.DividerColor
 import com.hisab.app.ui.theme.JomaGreen
 import com.hisab.app.ui.theme.OverdueRed
+import com.hisab.app.ui.theme.PrimaryLight
 import com.hisab.app.ui.theme.TextPrimary
 import com.hisab.app.ui.theme.TextSecondary
 import com.hisab.app.ui.viewmodel.SupplierDetailUiState
@@ -104,12 +106,12 @@ fun SupplierListScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            Surface(color = DarkTeal, modifier = Modifier.fillMaxWidth()) {
+            Surface(color = DarkTealContainer, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "মোট দেনা (সাপ্লায়ারকে দিতে হবে)",
                         style = MaterialTheme.typography.labelMedium,
-                        color = BrightTeal
+                        color = PrimaryLight
                     )
                     Text(
                         text = BengaliFormat.formatTaka(uiState.totalDena),
@@ -280,7 +282,7 @@ fun SupplierDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            Surface(color = DarkTeal, modifier = Modifier.fillMaxWidth()) {
+            Surface(color = DarkTealContainer, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
