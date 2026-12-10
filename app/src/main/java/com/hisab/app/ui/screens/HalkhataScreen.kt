@@ -555,6 +555,7 @@ private fun HalkhataCardTab(
         guestName
     ) {
         HalkhataCardHelper.renderCardBitmap(
+            context = context,
             design = uiState.selectedDesign,
             settings = uiState.settings,
             eventDateMillis = uiState.eventDateMillis,
@@ -647,7 +648,7 @@ private fun HalkhataCardTab(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(600f / 820f)
+                            .aspectRatio(HalkhataCardHelper.cardAspectRatio(uiState.selectedDesign))
                             .clip(RoundedCornerShape(10.dp))
                     )
                 }

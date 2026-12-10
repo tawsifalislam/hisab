@@ -41,7 +41,7 @@ data class HalkhataUiState(
     val invitedCustomers: List<CustomerSummary> = emptyList(),
     val settings: Settings = Settings(),
     val invitationTemplate: String = Settings.DEFAULT_HALKHATA_TEMPLATE,
-    val selectedDesign: HalkhataCardDesign = HalkhataCardDesign.RED_GOLD,
+    val selectedDesign: HalkhataCardDesign = HalkhataCardDesign.TEMPLATE_3,
     val cardInvitationText: String = HalkhataCardHelper.SUGGESTED_INVITATION_TEXTS.first(),
     val report: HalkhataReport = HalkhataReport(0.0, 0.0, 0.0, 0.0),
     val savedEvents: List<HalkhataEvent> = emptyList()
@@ -60,7 +60,7 @@ class HalkhataViewModel(
     private val note = MutableStateFlow("")
     private val inviteGroup = MutableStateFlow(HalkhataInviteGroup.BAKI_ONLY)
     private val selectedVillage = MutableStateFlow<String?>(null)
-    private val selectedDesign = MutableStateFlow(HalkhataCardDesign.RED_GOLD)
+    private val selectedDesign = MutableStateFlow(HalkhataCardDesign.TEMPLATE_3)
     private val cardInvitationText = MutableStateFlow(HalkhataCardHelper.SUGGESTED_INVITATION_TEXTS.first())
     private val customTemplateOverride = MutableStateFlow<String?>(null)
 
