@@ -122,8 +122,10 @@ fun DashboardVoiceCommandDialog(
     var isSaving by remember { mutableStateOf(false) }
     var startedAt by remember { mutableLongStateOf(0L) }
     var stopRequested by remember { mutableStateOf(false) }
+    var restartPending by remember { mutableStateOf(false) }
     var preferredAction by remember { mutableStateOf(DashboardVoiceAction.BAKI) }
     var showVoiceSettings by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
 
     fun makeDraft(text: String) {
         errorMessage = null
@@ -148,6 +150,23 @@ fun DashboardVoiceCommandDialog(
     }
 
     lateinit var startSegment: () -> Unit
+    fun restartSegmentAfterDelay() {
+        restartPending = true
+        coroutineScope.launch {
+            delay(400L)
+            restartPending = false
+            val elapsed = SystemClock.elapsedRealtime() - startedAt
+            if (!stopRequested && listening && elapsed < MAX_LISTENING_MILLIS) {
+                startSegment()
+            } else if (!stopRequested && listening) {
+                stopRequested = true
+                listening = false
+                recognizer?.stopListening()
+                if (draft == null) makeDraft(finalTranscript.ifBlank { liveTranscript })
+            }
+        }
+    }
+
     startSegment = {
         val activeRecognizer = recognizer
         if (activeRecognizer == null) {
@@ -194,37 +213,28 @@ fun DashboardVoiceCommandDialog(
                         }.let(BengaliVoiceParser::normalizeTranscript)
                     }
                     liveTranscript = finalTranscript
-                    if (listening && !stopRequested && SystemClock.elapsedRealtime() - startedAt < MAX_LISTENING_MILLIS) {
-                        startSegment()
-                    } else {
+                    if (stopRequested) {
                         listening = false
-                        makeDraft(finalTranscript.ifBlank { liveTranscript })
+                        if (draft == null) makeDraft(finalTranscript.ifBlank { liveTranscript })
+                    } else if (SystemClock.elapsedRealtime() - startedAt >= MAX_LISTENING_MILLIS) {
+                        stopRequested = true
+                        listening = false
+                        if (draft == null) makeDraft(finalTranscript.ifBlank { liveTranscript })
+                    } else {
+                        restartSegmentAfterDelay()
                     }
                 }
 
                 override fun onError(error: Int) {
-                    if (listening && !stopRequested &&
-                        error in setOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT) &&
-                        SystemClock.elapsedRealtime() - startedAt < MAX_LISTENING_MILLIS
-                    ) {
-                        startSegment()
-                    } else {
+                    if (stopRequested) {
                         listening = false
-                        if (finalTranscript.isNotBlank() || liveTranscript.isNotBlank()) {
-                            makeDraft(finalTranscript.ifBlank { liveTranscript })
-                        } else {
-                            errorMessage = when (error) {
-                                SpeechRecognizer.ERROR_NETWORK,
-                                SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
-                                SpeechRecognizer.ERROR_SERVER ->
-                                    "ভয়েস চেনার জন্য ইন্টারনেট/ডাটা লাগবে — বাকি অ্যাপ অফলাইনেই চলবে।"
-                                SpeechRecognizer.ERROR_AUDIO -> "মাইক্রোফোন থেকে শব্দ নেওয়া যায়নি।"
-                                SpeechRecognizer.ERROR_NO_MATCH,
-                                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "কথা বোঝা যায়নি। আবার বলুন বা নিজে তথ্য ঠিক করুন।"
-                                else -> "ভয়েস চেনা যায়নি। আবার চেষ্টা করুন।"
-                            }
-                            if (stopRequested) makeDraft("")
-                        }
+                        if (draft == null) makeDraft(finalTranscript.ifBlank { liveTranscript })
+                    } else if (SystemClock.elapsedRealtime() - startedAt >= MAX_LISTENING_MILLIS) {
+                        stopRequested = true
+                        listening = false
+                        if (draft == null) makeDraft(finalTranscript.ifBlank { liveTranscript })
+                    } else {
+                        restartSegmentAfterDelay()
                     }
                 }
             })
@@ -235,8 +245,8 @@ fun DashboardVoiceCommandDialog(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 60_000L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 60_000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 30_000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 30_000L)
             }
             try {
                 activeRecognizer.startListening(intent)
@@ -262,6 +272,7 @@ fun DashboardVoiceCommandDialog(
         finalTranscript = ""
         liveTranscript = ""
         stopRequested = false
+        restartPending = false
         startedAt = SystemClock.elapsedRealtime()
         listening = true
         startSegment()
@@ -299,6 +310,7 @@ fun DashboardVoiceCommandDialog(
                 stopRequested = true
                 listening = false
                 recognizer?.stopListening()
+                if (draft == null) makeDraft(finalTranscript.ifBlank { liveTranscript })
             }
         }
     }
@@ -347,7 +359,9 @@ fun DashboardVoiceCommandDialog(
                 stopRequested = true
                 listening = false
                 recognizer?.stopListening()
-                if (recognizer == null) makeDraft(liveTranscript)
+                if (recognizer == null || restartPending) {
+                    if (draft == null) makeDraft(finalTranscript.ifBlank { liveTranscript })
+                }
             }
         )
     } else if (!showPermissionExplanation && currentDraft != null) {
@@ -380,7 +394,7 @@ fun DashboardVoiceCommandDialog(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("ভাষা: বাংলা")
-                    Text("সর্বোচ্চ শোনার সময়: ৬০ সেকেন্ড")
+                    Text("সর্বোচ্চ শোনার সময়: ৩০ সেকেন্ড")
                 }
             },
             confirmButton = {
@@ -517,18 +531,8 @@ private fun VoiceListeningScreen(
                     onClick = if (listening) onStopListening else onStartListening,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
-                Button(
-                    onClick = if (listening) onStopListening else onStartListening,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 12.dp)
-                ) {
-                    Text(if (listening) "শোনা বন্ধ" else "আবার শুনুন")
-                }
                 Text(
-                    text = "সর্বোচ্চ ৬০ সেকেন্ড শুনবে।",
+                    text = "সর্বোচ্চ ৩০ সেকেন্ড শুনবে।",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -814,4 +818,4 @@ private fun DashboardVoiceConfirmationDialog(
     )
 }
 
-private const val MAX_LISTENING_MILLIS = 60_000L
+private const val MAX_LISTENING_MILLIS = 30_000L
