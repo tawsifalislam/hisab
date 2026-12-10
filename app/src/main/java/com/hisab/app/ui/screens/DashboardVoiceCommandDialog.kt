@@ -126,7 +126,13 @@ fun DashboardVoiceCommandDialog(
     var showVoiceSettings by remember { mutableStateOf(false) }
 
     fun makeDraft(text: String) {
-        val parsedDraft = BengaliVoiceParser.parseDashboardCommand(text, knownCustomers)
+        errorMessage = null
+        val receivedText = text.trim()
+        val parsedDraft = BengaliVoiceParser.parseDashboardCommand(
+            receivedText,
+            knownCustomers,
+            preferredAction
+        )
         draft = parsedDraft.copy(
             action = when (parsedDraft.action) {
                 DashboardVoiceAction.BAKI_JOMA,
@@ -135,7 +141,10 @@ fun DashboardVoiceCommandDialog(
                 else -> preferredAction
             }
         )
-        liveTranscript = text
+        liveTranscript = receivedText
+        if (receivedText.isBlank()) {
+            errorMessage = "কথা বোঝা যায়নি। আবার বলুন বা নিজে তথ্য ঠিক করুন।"
+        }
     }
 
     lateinit var startSegment: () -> Unit
@@ -160,9 +169,11 @@ fun DashboardVoiceCommandDialog(
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
                         .orEmpty()
-                    liveTranscript = listOf(finalTranscript, partial)
+                    liveTranscript = BengaliVoiceParser.normalizeTranscript(
+                        listOf(finalTranscript, partial)
                         .filter { it.isNotBlank() }
                         .joinToString(" ")
+                    )
                 }
 
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -174,9 +185,13 @@ fun DashboardVoiceCommandDialog(
                         .orEmpty()
                         .trim()
                     if (result.isNotBlank()) {
-                        finalTranscript = listOf(finalTranscript, result)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" ")
+                        val previous = finalTranscript.trim()
+                        finalTranscript = when {
+                            previous.isBlank() -> result
+                            previous.contains(result) || previous == result -> previous
+                            result.contains(previous) -> result
+                            else -> "$previous $result"
+                        }.let(BengaliVoiceParser::normalizeTranscript)
                     }
                     liveTranscript = finalTranscript
                     if (listening && !stopRequested && SystemClock.elapsedRealtime() - startedAt < MAX_LISTENING_MILLIS) {
@@ -499,7 +514,8 @@ private fun VoiceListeningScreen(
 
                 VoiceMicButton(
                     listening = listening,
-                    onClick = if (listening) onStopListening else onStartListening
+                    onClick = if (listening) onStopListening else onStartListening,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
                 Button(
                     onClick = if (listening) onStopListening else onStartListening,
@@ -526,7 +542,11 @@ private fun VoiceListeningScreen(
 }
 
 @Composable
-private fun VoiceMicButton(listening: Boolean, onClick: () -> Unit) {
+private fun VoiceMicButton(
+    listening: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val transition = rememberInfiniteTransition(label = "voice-mic-pulse")
     val pulse by transition.animateFloat(
         initialValue = 1f,
@@ -538,7 +558,7 @@ private fun VoiceMicButton(listening: Boolean, onClick: () -> Unit) {
         label = "voice-mic-pulse-scale"
     )
     Box(
-        modifier = Modifier.size(156.dp),
+        modifier = modifier.size(156.dp),
         contentAlignment = Alignment.Center
     ) {
         if (listening) {
@@ -589,7 +609,7 @@ private fun DashboardVoiceConfirmationDialog(
         mutableStateOf(draft.amount?.let { it.toLong().toString() } ?: "")
     }
     var description by remember(draft.rawText) { mutableStateOf(draft.description) }
-    var product by remember(draft.rawText) { mutableStateOf("") }
+    var product by remember(draft.rawText) { mutableStateOf(draft.product) }
     var validationError by remember(draft.rawText) { mutableStateOf<String?>(null) }
     val focusScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
@@ -604,7 +624,10 @@ private fun DashboardVoiceConfirmationDialog(
             .bringIntoViewRequester(requester)
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) {
-                    focusScope.launch { requester.bringIntoView() }
+                    focusScope.launch {
+                        delay(150)
+                        requester.bringIntoView()
+                    }
                 }
             }
 

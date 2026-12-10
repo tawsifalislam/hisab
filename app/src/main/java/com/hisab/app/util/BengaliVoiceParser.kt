@@ -26,6 +26,7 @@ data class DashboardVoiceDraft(
     val village: String,
     val amount: Double?,
     val description: String,
+    val product: String = "",
     val matchedCustomerId: Long? = null
 )
 
@@ -80,9 +81,10 @@ object BengaliVoiceParser {
 
     fun parseDashboardCommand(
         rawInput: String,
-        knownCustomers: List<Customer> = emptyList()
+        knownCustomers: List<Customer> = emptyList(),
+        preferredAction: DashboardVoiceAction = DashboardVoiceAction.BAKI
     ): DashboardVoiceDraft {
-        val normalized = rawInput.trim()
+        val normalized = normalizeTranscript(rawInput)
         val lower = normalized.lowercase()
         val hasBaki = Regex("(^|\\s)বাকি(\\s|$)").containsMatchIn(lower)
         val hasPayment = Regex("(^|\\s)(জমা|আদায়|আদায়|পরিশোধ)(\\s|$)").containsMatchIn(lower)
@@ -94,7 +96,7 @@ object BengaliVoiceParser {
         val action = if (hasBaki && hasPayment) {
             DashboardVoiceAction.BAKI_JOMA
         } else {
-            matchedActions.singleOrNull()
+            matchedActions.singleOrNull() ?: preferredAction
         }
         val amountResult = extractAmount(normalized)
         val remaining = removeAmountAndKeywords(normalized, amountResult.matchedTokens)
@@ -107,16 +109,18 @@ object BengaliVoiceParser {
         } else {
             null
         }
-        val heardName = when (action) {
-            DashboardVoiceAction.BAKI -> remaining.firstOrNull().orEmpty()
-            DashboardVoiceAction.BAKI_JOMA -> remaining.joinToString(" ")
-            else -> ""
-        }
+        val heardName = if (action == DashboardVoiceAction.BAKI) {
+            remaining.firstOrNull().orEmpty()
+        } else if (action == DashboardVoiceAction.BAKI_JOMA) {
+            remaining.joinToString(" ")
+        } else ""
         val heardVillage = if (action == DashboardVoiceAction.BAKI) {
-            remaining.drop(1).joinToString(" ")
-        } else {
-            ""
-        }
+            if (amountResult.amount == null) {
+                remaining.drop(1).joinToString(" ")
+            } else {
+                remaining.getOrNull(1).orEmpty()
+            }
+        } else ""
         val name = matchedCustomer?.name ?: matchKnownValue(
             heardName,
             knownCustomers.map { it.name }
@@ -126,6 +130,15 @@ object BengaliVoiceParser {
             knownCustomers.map { it.village }
         ) ?: heardVillage
         val description = if (isCustomerCommand) "" else remaining.joinToString(" ")
+        val product = if (isCustomerCommand) {
+            val customerBoundary = when {
+                action == DashboardVoiceAction.BAKI && amountResult.amount == null -> remaining.size
+                action == DashboardVoiceAction.BAKI -> 2
+                matchedCustomer != null -> findCustomerBoundary(remaining, matchedCustomer)
+                else -> remaining.size
+            }
+            remaining.drop(customerBoundary).joinToString(" ")
+        } else ""
 
         return DashboardVoiceDraft(
             rawText = normalized,
@@ -134,8 +147,49 @@ object BengaliVoiceParser {
             village = village,
             amount = amountResult.amount,
             description = description,
+            product = product,
             matchedCustomerId = matchedCustomer?.id
         )
+    }
+
+    fun normalizeTranscript(rawInput: String): String {
+        val words = Normalizer.normalize(rawInput, Normalizer.Form.NFKC)
+            .replace(Regex("[,।;|!?]+"), " ")
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .toMutableList()
+
+        var changed = true
+        while (changed) {
+            changed = false
+
+            var index = 1
+            while (index < words.size) {
+                if (words[index] == words[index - 1]) {
+                    words.removeAt(index)
+                    changed = true
+                } else {
+                    index++
+                }
+            }
+
+            var blockSize = words.size / 2
+            while (blockSize >= 1) {
+                index = 0
+                while (index + blockSize * 2 <= words.size) {
+                    val first = words.subList(index, index + blockSize)
+                    val second = words.subList(index + blockSize, index + blockSize * 2)
+                    if (first == second) {
+                        repeat(blockSize) { words.removeAt(index + blockSize) }
+                        changed = true
+                    } else {
+                        index++
+                    }
+                }
+                blockSize--
+            }
+        }
+        return words.joinToString(" ").trim()
     }
 
     private data class CustomerMatch(
@@ -167,6 +221,27 @@ object BengaliVoiceParser {
         val best = ranked.firstOrNull() ?: return null
         val second = ranked.getOrNull(1)
         return if (second != null && second.score - best.score < 0.05) null else best.customer
+    }
+
+    private fun findCustomerBoundary(words: List<String>, customer: Customer): Int {
+        var bestBoundary = 0
+        var bestScore = Double.MAX_VALUE
+        for (end in 1..minOf(words.size, 5)) {
+            val heardName = words.take(end).joinToString(" ")
+            val heardVillage = words.drop(end).joinToString(" ")
+            val nameScore = matchScore(heardName, customer.name) ?: continue
+            val villageScore = if (heardVillage.isBlank()) {
+                0.0
+            } else {
+                matchScore(heardVillage, customer.village) ?: continue
+            }
+            val score = nameScore + villageScore
+            if (score < bestScore) {
+                bestScore = score
+                bestBoundary = end
+            }
+        }
+        return bestBoundary
     }
 
     private fun matchKnownValue(heard: String, candidates: List<String>): String? {
