@@ -24,6 +24,11 @@ class CloudSyncWorker(
         if (!app.isAccountReady(session.userId)) return Result.success()
         return try {
             app.cloudSyncRepository.syncAccount(session.userId)
+            val googleAccount = com.google.android.gms.auth.api.signin.GoogleSignIn
+                .getLastSignedInAccount(app)
+            if (googleAccount != null) {
+                app.driveBackupRepository.backup(session.userId, googleAccount)
+            }
             Result.success()
         } catch (error: Exception) {
             Log.e("CloudSyncWorker", "Background sync failed: ${error::class.simpleName}")

@@ -304,6 +304,10 @@ fun HisabNavGraph(
         composable(Routes.SETTINGS) {
             val vm: SettingsViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
             val settings by vm.settings.collectAsState()
+            val googleAccountEmail by vm.googleAccountEmail.collectAsState()
+            val backupFiles by vm.backupFiles.collectAsState()
+            val lastBackupTime by vm.lastBackupTime.collectAsState()
+            val driveStatus by vm.driveStatus.collectAsState()
             SettingsScreen(
                 settings = settings,
                 onBack = { navController.popBackStack() },
@@ -312,7 +316,16 @@ fun HisabNavGraph(
                 onLogout = onLogout,
                 recoveryEmail = recoveryEmail,
                 onRequestRecoveryEmailChange = app.authRepository::requestRecoveryEmailChange,
-                onVerifyRecoveryEmailChange = app.authRepository::verifyRecoveryEmailChange
+                onVerifyRecoveryEmailChange = app.authRepository::verifyRecoveryEmailChange,
+                googleAccountEmail = googleAccountEmail,
+                onGoogleSignInCompleted = vm::googleSignInCompleted,
+                onGoogleSignOut = vm::signOutGoogle,
+                onBackupNow = vm::backupNow,
+                onListBackups = vm::listBackupFiles,
+                backupFiles = backupFiles,
+                onRestoreBackup = vm::restoreFromBackup,
+                lastBackupText = vm.formatLastBackup(lastBackupTime),
+                driveStatus = driveStatus
             )
         }
     }

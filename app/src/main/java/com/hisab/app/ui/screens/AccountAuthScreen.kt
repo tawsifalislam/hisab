@@ -214,6 +214,11 @@ fun AccountAuthScreen(
                             val account = restoreFor ?: error("No signed-in account")
                             restoreSnapshot ?: error("Restore preview missing")
                             app.cloudSyncRepository.syncAccount(account.userId)
+                            val googleAccount = com.google.android.gms.auth.api.signin.GoogleSignIn
+                                .getLastSignedInAccount(app)
+                            if (googleAccount != null) {
+                                app.driveBackupRepository.backup(account.userId, googleAccount)
+                            }
                             app.setAccountReady(account.userId, true)
                             onAuthenticated(account)
                         }

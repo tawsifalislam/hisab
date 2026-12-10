@@ -35,6 +35,11 @@ android {
             "SUPABASE_ANON_KEY",
             buildConfigString(localProperties.getProperty("SUPABASE_ANON_KEY", ""))
         )
+        buildConfigField(
+            "String",
+            "GOOGLE_DRIVE_CLIENT_ID",
+            buildConfigString(localProperties.getProperty("GOOGLE_DRIVE_CLIENT_ID", ""))
+        )
 
         vectorDrawables {
             useSupportLibrary = true
@@ -69,6 +74,8 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "META-INF/INDEX.LIST"
+            excludes += "META-INF/DEPENDENCIES"
         }
     }
 }
@@ -104,6 +111,11 @@ dependencies {
     implementation("io.github.jan-tennert.supabase:postgrest-kt:3.0.0")
     implementation("io.ktor:ktor-client-android:3.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
+    implementation("com.google.api-client:google-api-client-android:2.7.0")
+    implementation("com.google.http-client:google-http-client-android:1.46.3")
+    implementation("com.google.apis:google-api-services-drive:v3-rev20261123-2.9.3")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")

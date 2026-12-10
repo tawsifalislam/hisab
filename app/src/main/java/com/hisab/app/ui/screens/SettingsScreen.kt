@@ -44,7 +44,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import android.util.Log
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.hisab.app.R
+import com.hisab.app.data.repository.DriveBackupFile
 import com.hisab.app.data.local.entity.Settings
 import com.hisab.app.ui.components.HisabTopBar
 import com.hisab.app.ui.components.WeblowFooter
@@ -57,6 +61,12 @@ import com.hisab.app.ui.theme.OverdueRed
 import com.hisab.app.ui.theme.TextPrimary
 import com.hisab.app.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.Scope
+import com.google.api.services.drive.DriveScopes
 
 @Composable
 fun SettingsScreen(
@@ -74,7 +84,16 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     recoveryEmail: String,
     onRequestRecoveryEmailChange: suspend (String) -> Unit,
-    onVerifyRecoveryEmailChange: suspend (String, String) -> Unit
+    onVerifyRecoveryEmailChange: suspend (String, String) -> Unit,
+    googleAccountEmail: String?,
+    onGoogleSignInCompleted: (com.google.android.gms.auth.api.signin.GoogleSignInAccount?) -> Unit,
+    onGoogleSignOut: (() -> Unit) -> Unit,
+    onBackupNow: ((Boolean, String) -> Unit) -> Unit,
+    onListBackups: ((Boolean, String) -> Unit) -> Unit,
+    backupFiles: List<DriveBackupFile>,
+    onRestoreBackup: (DriveBackupFile, (Boolean, String) -> Unit) -> Unit,
+    lastBackupText: String,
+    driveStatus: String
 ) {
     var shopName by remember(settings.shopName) { mutableStateOf(settings.shopName) }
     var shopAddress by remember(settings.shopAddress) { mutableStateOf(settings.shopAddress) }
@@ -89,8 +108,22 @@ fun SettingsScreen(
     var emailCode by remember { mutableStateOf("") }
     var emailCodeSent by remember { mutableStateOf(false) }
     var emailMessage by remember { mutableStateOf("") }
+    var showRestoreDialog by remember { mutableStateOf(false) }
+    var driveBusy by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val googleSignInLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+            onGoogleSignInCompleted(task.result)
+            scope.launch { snackbarHostState.showSnackbar("Google অ্যাকাউন্ট সংযুক্ত হয়েছে") }
+        } else {
+            scope.launch { snackbarHostState.showSnackbar("Google সাইন ইন বাতিল হয়েছে") }
+        }
+    }
 
     val hasPin = !settings.pinHash.isNullOrBlank()
 
@@ -153,6 +186,88 @@ fun SettingsScreen(
                             Text(if (emailCodeSent) "কোড যাচাই করুন" else "ইমেইল পরিবর্তনের কোড পাঠান")
                         }
                         if (emailMessage.isNotBlank()) Text(emailMessage, color = TextSecondary)
+                    }
+                }
+            }
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, DividerColor),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Google Drive ব্যাকআপ", fontWeight = FontWeight.Bold, color = DarkTeal)
+                        Text(
+                            text = if (googleAccountEmail.isNullOrBlank())
+                                "Google অ্যাকাউন্ট সংযুক্ত নেই"
+                            else "সংযুক্ত অ্যাকাউন্ট: $googleAccountEmail",
+                            color = TextSecondary
+                        )
+                        Text(lastBackupText, color = TextSecondary)
+                        if (driveStatus.isNotBlank()) Text(driveStatus, color = TextSecondary)
+
+                        if (googleAccountEmail.isNullOrBlank()) {
+                            Button(
+                                enabled = !driveBusy,
+                                onClick = {
+                                    val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                                        .requestEmail()
+                                        .requestScopes(Scope(DriveScopes.DRIVE_FILE))
+                                        .build()
+                                    googleSignInLauncher.launch(
+                                        GoogleSignIn.getClient(context, options).signInIntent
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Google অ্যাকাউন্ট দিয়ে সাইন ইন")
+                            }
+                        } else {
+                            Button(
+                                enabled = !driveBusy,
+                                onClick = {
+                                    driveBusy = true
+                                    onBackupNow { success, message ->
+                                        driveBusy = false
+                                        scope.launch { snackbarHostState.showSnackbar(message) }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("এখনই ব্যাকআপ নিন")
+                            }
+                            OutlinedButton(
+                                enabled = !driveBusy,
+                                onClick = {
+                                    driveBusy = true
+                                    onListBackups { success, message ->
+                                        driveBusy = false
+                                        if (success) {
+                                            showRestoreDialog = true
+                                        }
+                                        if (message.isNotBlank()) {
+                                            scope.launch { snackbarHostState.showSnackbar(message) }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Drive থেকে রিস্টোর করুন")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onGoogleSignOut {
+                                        scope.launch { snackbarHostState.showSnackbar("Google সাইন আউট হয়েছে") }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Google অ্যাকাউন্ট সাইন আউট")
+                            }
+                        }
                     }
                 }
             }
@@ -350,6 +465,40 @@ fun SettingsScreen(
                 onSetPin(newPin) {
                     scope.launch { snackbarHostState.showSnackbar("PIN সংরক্ষণ করা হয়েছে") }
                 }
+            }
+        )
+    }
+
+    if (showRestoreDialog) {
+        AlertDialog(
+            onDismissRequest = { showRestoreDialog = false },
+            title = { Text("ব্যাকআপ বেছে নিন") },
+            text = {
+                if (backupFiles.isEmpty()) {
+                    Text("এই অ্যাকাউন্টের কোনো ব্যাকআপ ফাইল পাওয়া যায়নি")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        backupFiles.forEach { file ->
+                            OutlinedButton(
+                                enabled = !driveBusy,
+                                onClick = {
+                                    showRestoreDialog = false
+                                    driveBusy = true
+                                    onRestoreBackup(file) { success, message ->
+                                        driveBusy = false
+                                        scope.launch { snackbarHostState.showSnackbar(message) }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("hisab-backup.json")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRestoreDialog = false }) { Text("বাতিল") }
             }
         )
     }

@@ -121,6 +121,7 @@ data class CloudTombstone(
     @SerialName("deleted_at") val deletedAt: Long
 )
 
+@Serializable
 data class RestoreSnapshot(
     val customers: List<CloudCustomer>,
     val ledger: List<CloudLedger>,

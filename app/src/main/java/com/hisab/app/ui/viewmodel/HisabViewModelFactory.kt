@@ -47,7 +47,7 @@ class HisabViewModelFactory(
             modelClass.isAssignableFrom(HalkhataViewModel::class.java) ->
                 HalkhataViewModel(repositories.halkhata, repositories.customer, repositories.settings) as T
             modelClass.isAssignableFrom(SettingsViewModel::class.java) ->
-                SettingsViewModel(repositories.settings) as T
+                SettingsViewModel(app, ownerId, repositories.settings) as T
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
     }

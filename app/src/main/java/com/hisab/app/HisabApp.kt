@@ -12,6 +12,7 @@ import com.hisab.app.data.repository.SettingsRepository
 import com.hisab.app.data.repository.SupplierRepository
 import com.hisab.app.data.repository.AuthRepository
 import com.hisab.app.data.repository.CloudSyncRepository
+import com.hisab.app.data.repository.DriveBackupRepository
 import com.hisab.app.data.repository.AccountSession
 import com.hisab.app.worker.BakiReminderWorker
 import com.hisab.app.worker.CloudSyncWorker
@@ -40,6 +41,9 @@ class HisabApp : Application() {
     }
     val authRepository by lazy { AuthRepository(supabase) }
     val cloudSyncRepository by lazy { CloudSyncRepository(supabase, database) }
+    val driveBackupRepository by lazy {
+        DriveBackupRepository(this, database, cloudSyncRepository)
+    }
 
     fun repositoriesFor(ownerId: String) = AccountRepositories(
         customer = CustomerRepository(database, ownerId),
