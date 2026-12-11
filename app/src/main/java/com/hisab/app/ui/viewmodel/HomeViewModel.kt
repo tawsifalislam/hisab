@@ -29,7 +29,8 @@ data class HomeUiState(
     val totalBaki: Double = 0.0,
     val totalDena: Double = 0.0,
     val overdueCount: Int = 0,
-    val knownCustomers: List<Customer> = emptyList()
+    val knownCustomers: List<Customer> = emptyList(),
+    val knownProducts: List<String> = emptyList()
 )
 
 class HomeViewModel(
@@ -41,7 +42,7 @@ class HomeViewModel(
 
     private val todayRange = BengaliFormat.dayRange(System.currentTimeMillis())
 
-    val uiState: StateFlow<HomeUiState> = combine(
+    private val baseUiState: StateFlow<HomeUiState> = combine(
         saleExpenseRepository.observeDailySummary(todayRange.first, todayRange.second),
         customerRepository.observeCustomerSummaries(),
         supplierRepository.observeTotalDena(),
@@ -60,6 +61,19 @@ class HomeViewModel(
             overdueCount = overdueCount,
             knownCustomers = customers.map { it.customer }
         )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        baseUiState,
+        saleExpenseRepository.observeAllSales(),
+        customerRepository.observeAllLedgerEntries()
+    ) { base, sales, ledgerEntries ->
+        val knownProducts = (sales.mapNotNull { it.product } +
+            ledgerEntries.mapNotNull { it.product })
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        base.copy(knownProducts = knownProducts)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
     fun saveDashboardVoiceCommand(

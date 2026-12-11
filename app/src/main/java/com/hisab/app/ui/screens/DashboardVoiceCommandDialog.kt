@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.WindowManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -30,6 +31,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -74,12 +78,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
 import com.hisab.app.data.local.entity.Customer
 import com.hisab.app.ui.theme.PrimaryGreen
@@ -90,10 +97,13 @@ import com.hisab.app.util.DashboardVoiceAction
 import com.hisab.app.util.DashboardVoiceDraft
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
 
 @Composable
 fun DashboardVoiceCommandDialog(
     knownCustomers: List<Customer>,
+    knownProducts: List<String>,
     onDismiss: () -> Unit,
     onSave: (
         draft: DashboardVoiceDraft,
@@ -133,7 +143,8 @@ fun DashboardVoiceCommandDialog(
         val parsedDraft = BengaliVoiceParser.parseDashboardCommand(
             receivedText,
             knownCustomers,
-            preferredAction
+            preferredAction,
+            knownProducts
         )
         draft = parsedDraft.copy(
             action = when (parsedDraft.action) {
@@ -622,16 +633,37 @@ private fun DashboardVoiceConfirmationDialog(
     val productRequester = remember { BringIntoViewRequester() }
     val descriptionRequester = remember { BringIntoViewRequester() }
     val amountRequester = remember { BringIntoViewRequester() }
+    var focusedRequester by remember { mutableStateOf<BringIntoViewRequester?>(null) }
+    val density = LocalDensity.current
+    val view = LocalView.current
+    val imeInsets = WindowInsets.ime
+
+    LaunchedEffect(view) {
+        (view.parent as? DialogWindowProvider)?.window?.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        )
+    }
+
+    LaunchedEffect(focusedRequester) {
+        val requester = focusedRequester ?: return@LaunchedEffect
+        snapshotFlow {
+            val bottom = imeInsets.getBottom(density)
+            bottom to (bottom > 0)
+        }.distinctUntilChanged().collect {
+            delay(100)
+            requester.bringIntoView()
+        }
+    }
 
     fun bringFieldIntoView(requester: BringIntoViewRequester): Modifier =
         Modifier
             .bringIntoViewRequester(requester)
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) {
-                    focusScope.launch {
-                        delay(150)
-                        requester.bringIntoView()
-                    }
+                    focusedRequester = requester
+                    focusScope.launch { requester.bringIntoView() }
+                } else if (focusedRequester === requester) {
+                    focusedRequester = null
                 }
             }
 

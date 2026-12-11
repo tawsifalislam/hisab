@@ -337,6 +337,7 @@ fun HomeScreen(
         if (showVoiceCommand) {
             DashboardVoiceCommandDialog(
                 knownCustomers = uiState.knownCustomers,
+                knownProducts = uiState.knownProducts,
                 onDismiss = { showVoiceCommand = false },
                 onSave = { draft, amount, name, village, description, product, onResult ->
                     onSaveVoiceCommand(draft, amount, name, village, description, product) { error ->

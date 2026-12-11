@@ -122,6 +122,21 @@ data class CloudTombstone(
 )
 
 @Serializable
+data class RestoreRequest(
+    val id: String = "",
+    @SerialName("user_id") val userId: String,
+    val name: String,
+    @SerialName("shop_name") val shopName: String,
+    val phone: String,
+    @SerialName("whatsapp_number") val whatsappNumber: String,
+    @SerialName("contact_number") val contactNumber: String,
+    @SerialName("recovery_email") val recoveryEmail: String,
+    val address: String = "",
+    val status: String = "pending",
+    @SerialName("created_at") val createdAt: String = ""
+)
+
+@Serializable
 data class RestoreSnapshot(
     val customers: List<CloudCustomer>,
     val ledger: List<CloudLedger>,
@@ -374,6 +389,27 @@ class CloudSyncRepository(
             }
         }
         restore(ownerId, download(ownerId))
+    }
+
+    suspend fun createRestoreRequest(request: RestoreRequest) {
+        supabase.from("restore_requests").insert(request)
+    }
+
+    suspend fun getRestoreRequests(ownerId: String): List<RestoreRequest> {
+        return supabase.from("restore_requests").select {
+            filter { eq("user_id", ownerId) }
+        }.decodeList<RestoreRequest>().sortedByDescending { it.createdAt }
+    }
+
+    suspend fun markRestoreRequestCompleted(ownerId: String, requestId: String) {
+        supabase.from("restore_requests").update(
+            mapOf("status" to "completed")
+        ) {
+            filter {
+                eq("id", requestId)
+                eq("user_id", ownerId)
+            }
+        }
     }
 
     private suspend inline fun <reified T : Any> readOwned(table: String, ownerId: String): List<T> {

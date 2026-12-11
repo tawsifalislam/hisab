@@ -25,6 +25,7 @@ import com.hisab.app.ui.screens.MonthlyHisabScreen
 import com.hisab.app.ui.screens.RemindersScreen
 import com.hisab.app.ui.screens.SalesScreen
 import com.hisab.app.ui.screens.SettingsScreen
+import com.hisab.app.ui.screens.SettingsEditScreen
 import com.hisab.app.ui.screens.SupplierDetailScreen
 import com.hisab.app.ui.screens.SupplierListScreen
 import com.hisab.app.ui.viewmodel.BulkTagadaViewModel
@@ -60,10 +61,12 @@ object Routes {
     const val BULK_TAGADA = "bulk_tagada"
     const val HALKHATA = "halkhata"
     const val SETTINGS = "settings"
+    const val SETTINGS_EDIT = "settings_edit/{settingKey}"
 
     fun customerDetail(id: Long) = "customer_detail/$id"
     fun supplierDetail(id: Long) = "supplier_detail/$id"
     fun areaPeople(areaName: String) = "area_people/${Uri.encode(areaName)}"
+    fun settingsEdit(key: String) = "settings_edit/$key"
 }
 
 @Composable
@@ -308,6 +311,7 @@ fun HisabNavGraph(
             val backupFiles by vm.backupFiles.collectAsState()
             val lastBackupTime by vm.lastBackupTime.collectAsState()
             val driveStatus by vm.driveStatus.collectAsState()
+            val restoreRequests by vm.restoreRequests.collectAsState()
             SettingsScreen(
                 settings = settings,
                 onBack = { navController.popBackStack() },
@@ -325,7 +329,44 @@ fun HisabNavGraph(
                 backupFiles = backupFiles,
                 onRestoreBackup = vm::restoreFromBackup,
                 lastBackupText = vm.formatLastBackup(lastBackupTime),
-                driveStatus = driveStatus
+                driveStatus = driveStatus,
+                restoreRequests = restoreRequests,
+                onSubmitRestoreRequest = vm::submitRestoreRequest,
+                onRefreshRestoreRequests = vm::refreshRestoreRequests,
+                onNavigateEdit = { key -> navController.navigate(Routes.settingsEdit(key)) }
+            )
+        }
+
+        composable(
+            Routes.SETTINGS_EDIT,
+            arguments = listOf(navArgument("settingKey") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val key = backStackEntry.arguments?.getString("settingKey").orEmpty()
+            val vm: SettingsViewModel = viewModel(factory = HisabViewModelFactory(app, ownerId))
+            val settings by vm.settings.collectAsState()
+            val googleAccountEmail by vm.googleAccountEmail.collectAsState()
+            val backupFiles by vm.backupFiles.collectAsState()
+            val restoreRequests by vm.restoreRequests.collectAsState()
+            SettingsEditScreen(
+                key = key,
+                settings = settings,
+                onBack = { navController.popBackStack() },
+                onSaveShopAndTemplates = vm::saveShopAndTemplates,
+                onSetPin = vm::setPin,
+                onLogout = onLogout,
+                recoveryEmail = recoveryEmail,
+                onRequestRecoveryEmailChange = app.authRepository::requestRecoveryEmailChange,
+                onVerifyRecoveryEmailChange = app.authRepository::verifyRecoveryEmailChange,
+                googleAccountEmail = googleAccountEmail,
+                onGoogleSignInCompleted = vm::googleSignInCompleted,
+                onGoogleSignOut = vm::signOutGoogle,
+                onBackupNow = vm::backupNow,
+                onListBackups = vm::listBackupFiles,
+                backupFiles = backupFiles,
+                onRestoreBackup = vm::restoreFromBackup,
+                restoreRequests = restoreRequests,
+                onSubmitRestoreRequest = vm::submitRestoreRequest,
+                onRefreshRestoreRequests = vm::refreshRestoreRequests
             )
         }
     }

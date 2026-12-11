@@ -11,6 +11,7 @@ import com.hisab.app.HisabApp
 import com.hisab.app.data.local.entity.Settings
 import com.hisab.app.data.repository.SettingsRepository
 import com.hisab.app.data.repository.DriveBackupFile
+import com.hisab.app.data.repository.RestoreRequest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 class SettingsViewModel(
     private val app: HisabApp,
@@ -43,6 +45,13 @@ class SettingsViewModel(
 
     private val _backupFiles = MutableStateFlow<List<DriveBackupFile>>(emptyList())
     val backupFiles = _backupFiles.asStateFlow()
+
+    private val _restoreRequests = MutableStateFlow<List<RestoreRequest>>(emptyList())
+    val restoreRequests = _restoreRequests.asStateFlow()
+
+    init {
+        refreshRestoreRequests()
+    }
 
     fun googleSignInCompleted(account: GoogleSignInAccount?) {
         _googleAccountEmail.value = account?.email
@@ -119,6 +128,66 @@ class SettingsViewModel(
                 else "ব্যাকআপ ফিরিয়ে আনা যায়নি"
                 _driveStatus.value = message
                 onDone(false, message)
+            }
+        }
+    }
+
+    fun refreshRestoreRequests(onDone: (RestoreRequest?) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                val requests = app.cloudSyncRepository.getRestoreRequests(ownerId)
+                _restoreRequests.value = requests
+                val latest = requests.firstOrNull()
+                if (latest?.status == "approved") {
+                    val snapshot = app.cloudSyncRepository.download(ownerId)
+                    app.cloudSyncRepository.restore(ownerId, snapshot)
+                    app.cloudSyncRepository.markRestoreRequestCompleted(ownerId, latest.id)
+                    val completed = latest.copy(status = "completed")
+                    _restoreRequests.value = listOf(completed) + requests.drop(1)
+                    onDone(completed)
+                } else {
+                    onDone(latest)
+                }
+            } catch (_: Exception) {
+                onDone(null)
+            }
+        }
+    }
+
+    fun submitRestoreRequest(
+        name: String,
+        shopName: String,
+        phone: String,
+        whatsappNumber: String,
+        contactNumber: String,
+        recoveryEmail: String,
+        address: String,
+        onDone: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val existing = app.cloudSyncRepository.getRestoreRequests(ownerId)
+                    .firstOrNull { it.status == "pending" || it.status == "approved" }
+                if (existing != null) {
+                    onDone(false, "একটি অনুরোধ ইতিমধ্যে মুলতুবি বা অনুমোদিত আছে")
+                    return@launch
+                }
+                val request = RestoreRequest(
+                    id = UUID.randomUUID().toString(),
+                    userId = ownerId,
+                    name = name,
+                    shopName = shopName,
+                    phone = phone,
+                    whatsappNumber = whatsappNumber,
+                    contactNumber = contactNumber,
+                    recoveryEmail = recoveryEmail,
+                    address = address
+                )
+                app.cloudSyncRepository.createRestoreRequest(request)
+                _restoreRequests.value = listOf(request) + _restoreRequests.value
+                onDone(true, "রিস্টোর অনুরোধ Supabase-এ পাঠানো হয়েছে")
+            } catch (_: Exception) {
+                onDone(false, "রিস্টোর অনুরোধ পাঠানো যায়নি")
             }
         }
     }

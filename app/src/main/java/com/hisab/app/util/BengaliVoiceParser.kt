@@ -78,11 +78,16 @@ object BengaliVoiceParser {
         "খরচ", "ব্যয়", "ব্যয়", "আদায়", "আদায়", "পরিশোধ", "দিয়েছে", "দিয়েছে", "নিয়েছে", "নিয়েছে",
         "হিসেবে", "হিসাবে", "পেয়েছি", "পেয়েছি", "দিলাম", "দিয়েছি", "হলো", "হল", "রয়েছে", "আছে"
     )
+    private val LABEL_WORDS = setOf(
+        "গ্রাম", "গ্রামটি", "গ্রামের", "গ্রামে", "গ্রামার", "এলাকা", "এলাকার", "এলাকায়", "এলাকায়",
+        "নাম", "নামের", "নামে", "পণ্য", "পণ্যের", "পন্য", "পণ্যে", "জিনিস", "জিনিসপত্র", "মাল"
+    )
 
     fun parseDashboardCommand(
         rawInput: String,
         knownCustomers: List<Customer> = emptyList(),
-        preferredAction: DashboardVoiceAction = DashboardVoiceAction.BAKI
+        preferredAction: DashboardVoiceAction = DashboardVoiceAction.BAKI,
+        knownProducts: List<String> = emptyList()
     ): DashboardVoiceDraft {
         val normalized = normalizeTranscript(rawInput)
         val lower = normalized.lowercase()
@@ -104,41 +109,43 @@ object BengaliVoiceParser {
             .filter { it.isNotBlank() }
         val isCustomerCommand = action == DashboardVoiceAction.BAKI ||
             action == DashboardVoiceAction.BAKI_JOMA
+        val assigned = assignByLabelsAndKnownValues(
+            remaining = remaining,
+            knownCustomers = knownCustomers,
+            knownProducts = knownProducts
+        )
         val matchedCustomer = if (isCustomerCommand) {
-            findKnownCustomer(remaining, knownCustomers)
-        } else {
-            null
-        }
-        val heardName = if (action == DashboardVoiceAction.BAKI) {
-            remaining.firstOrNull().orEmpty()
-        } else if (action == DashboardVoiceAction.BAKI_JOMA) {
-            remaining.joinToString(" ")
-        } else ""
-        val heardVillage = if (action == DashboardVoiceAction.BAKI) {
-            if (amountResult.amount == null) {
-                remaining.drop(1).joinToString(" ")
+            assigned.matchedCustomer ?: findKnownCustomer(assigned.unlabeled + remaining.filterNot { it in assigned.usedValues }, knownCustomers)
+        } else null
+        var name = assigned.name
+        var village = assigned.village
+        var product = assigned.product
+
+        if (name.isBlank()) name = matchedCustomer?.name.orEmpty()
+        if (village.isBlank()) village = matchedCustomer?.village.orEmpty()
+
+        val leftover = assigned.unlabeled.filterNot { token ->
+            token == name || token == village || token == product ||
+                (matchedCustomer != null && (matchedCustomer.name.split(" ").contains(token) || matchedCustomer.village.split(" ").contains(token)))
+        }.toMutableList()
+        if (name.isBlank() && leftover.isNotEmpty()) name = leftover.removeAt(0)
+        if (village.isBlank() && leftover.isNotEmpty()) {
+            if (isCustomerCommand && amountResult.amount == null) {
+                village = leftover.joinToString(" ")
+                leftover.clear()
             } else {
-                remaining.getOrNull(1).orEmpty()
+                village = leftover.removeAt(0)
             }
-        } else ""
-        val name = matchedCustomer?.name ?: matchKnownValue(
-            heardName,
-            knownCustomers.map { it.name }
-        ) ?: heardName
-        val village = matchedCustomer?.village ?: matchKnownValue(
-            heardVillage,
-            knownCustomers.map { it.village }
-        ) ?: heardVillage
-        val description = if (isCustomerCommand) "" else remaining.joinToString(" ")
-        val product = if (isCustomerCommand) {
-            val customerBoundary = when {
-                action == DashboardVoiceAction.BAKI && amountResult.amount == null -> remaining.size
-                action == DashboardVoiceAction.BAKI -> 2
-                matchedCustomer != null -> findCustomerBoundary(remaining, matchedCustomer)
-                else -> remaining.size
-            }
-            remaining.drop(customerBoundary).joinToString(" ")
-        } else ""
+        }
+        if (product.isBlank() && leftover.isNotEmpty()) {
+            product = leftover.joinToString(" ")
+        }
+
+        if (name.isNotBlank()) name = matchKnownValue(name, knownCustomers.map { it.name }) ?: name
+        if (village.isNotBlank()) village = matchKnownValue(village, knownCustomers.map { it.village }.filter { it.isNotBlank() }) ?: village
+        if (product.isBlank() && !isCustomerCommand) product = leftover.joinToString(" ")
+
+        val description = if (isCustomerCommand) "" else remaining.filterNot { it in assigned.usedValues }.joinToString(" ")
 
         return DashboardVoiceDraft(
             rawText = normalized,
@@ -196,6 +203,143 @@ object BengaliVoiceParser {
         val customer: Customer,
         val score: Double
     )
+
+    private data class AssignedVoiceValues(
+        val name: String,
+        val village: String,
+        val product: String,
+        val unlabeled: List<String>,
+        val usedValues: Set<String>,
+        val matchedCustomer: Customer?
+    )
+
+    private fun assignByLabelsAndKnownValues(
+        remaining: List<String>,
+        knownCustomers: List<Customer>,
+        knownProducts: List<String>
+    ): AssignedVoiceValues {
+        val tokens = remaining
+            .map { it.trim(',', '।', ';', '|', '!', '?') }
+            .filter { it.isNotBlank() && it != "," }
+
+        var name = ""
+        var village = ""
+        var product = ""
+        val consumed = mutableSetOf<Int>()
+
+        // Product history has priority because it can appear before name or village.
+        var productMatch: String? = null
+        val productSpan = findKnownSpan(tokens, knownProducts)
+        if (productSpan != null) {
+            val (start, end, candidate) = productSpan
+            productMatch = candidate
+            for (index in start until end) consumed.add(index)
+        }
+
+        var labelIndex = 0
+        while (labelIndex < tokens.size) {
+            val label = tokens[labelIndex]
+            if (!LABEL_WORDS.contains(label)) {
+                labelIndex++
+                continue
+            }
+            consumed.add(labelIndex)
+            var end = labelIndex + 1
+            while (end < tokens.size &&
+                !LABEL_WORDS.contains(tokens[end]) &&
+                end !in consumed
+            ) {
+                end++
+            }
+            val segment = (labelIndex + 1 until end)
+                .filter { it !in consumed }
+                .map { tokens[it] }
+            if (segment.isNotEmpty()) {
+                val value = segment.joinToString(" ")
+                when (label) {
+                    "গ্রাম", "গ্রামটি", "গ্রামের", "গ্রামে", "গ্রামার",
+                    "এলাকা", "এলাকার", "এলাকায়", "এলাকায়" -> if (village.isBlank()) {
+                        val knownVillageSpan = findKnownSpan(segment, knownCustomers.map { it.village }.filter { it.isNotBlank() })
+                        if (knownVillageSpan != null) {
+                            village = knownVillageSpan.candidate
+                            val consumedCount = knownVillageSpan.end - knownVillageSpan.start
+                            for (index in labelIndex + 1 until labelIndex + 1 + consumedCount) consumed.add(index)
+                        } else {
+                            village = segment.first()
+                            for (index in labelIndex + 1 until labelIndex + 2) consumed.add(index)
+                        }
+                    }
+                    "নাম", "নামের", "নামে" -> if (name.isBlank()) name = value
+                    "পণ্য", "পণ্যের", "পন্য", "পণ্যে", "জিনিস", "জিনিসপত্র", "মাল" ->
+                        if (product.isBlank()) product = value
+                }
+                if (label !in setOf("গ্রাম", "গ্রামটি", "গ্রামের", "গ্রামে", "গ্রামার", "এলাকা", "এলাকার", "এলাকায়", "এলাকায়")) {
+                    for (index in labelIndex + 1 until end) consumed.add(index)
+                }
+            }
+            labelIndex = end
+        }
+
+        if (product.isBlank()) product = productMatch.orEmpty()
+
+        val unlabeled = tokens.indices
+            .filter { it !in consumed }
+            .map { tokens[it] }
+
+        var matchedCustomer: Customer? = null
+        if (knownCustomers.isNotEmpty()) {
+            matchedCustomer = findKnownCustomer(unlabeled, knownCustomers)
+        }
+        if (matchedCustomer != null) {
+            if (name.isBlank()) name = matchedCustomer.name
+            if (village.isBlank()) village = matchedCustomer.village
+        } else {
+            for (customer in knownCustomers) {
+                val villageMatch = findKnownSpan(unlabeled, listOf(customer.village))
+                if (village.isBlank() && villageMatch != null) village = customer.village
+            }
+        }
+
+        val usedValues = mutableSetOf<String>()
+        if (name.isNotBlank()) usedValues += name.split(" ")
+        if (village.isNotBlank()) usedValues += village.split(" ")
+        if (product.isNotBlank()) usedValues += product.split(" ")
+
+        return AssignedVoiceValues(
+            name = name,
+            village = village,
+            product = product,
+            unlabeled = unlabeled,
+            usedValues = usedValues,
+            matchedCustomer = matchedCustomer
+        )
+    }
+
+    private data class KnownSpan(
+        val start: Int,
+        val end: Int,
+        val candidate: String
+    )
+
+    private fun findKnownSpan(tokens: List<String>, candidates: List<String>): KnownSpan? {
+        val matches = mutableListOf<Triple<Int, Int, String>>()
+        for (start in tokens.indices) {
+            for (end in start + 1..minOf(tokens.size, start + 5)) {
+                val heard = tokens.subList(start, end).joinToString(" ")
+                val known = matchKnownValue(heard, candidates)
+                if (known != null) matches.add(Triple(start, end, known))
+            }
+        }
+        val best = matches.sortedWith(
+            compareBy<Triple<Int, Int, String>> { match ->
+                val heard = tokens.subList(match.first, match.second).joinToString(" ")
+                if (normalizeName(heard) == normalizeName(match.third)) 0 else 1
+            }
+                .thenBy { it.second - it.first }
+                .thenBy { it.first }
+        ).firstOrNull() ?: return null
+        return KnownSpan(best.first, best.second, best.third)
+    }
 
     private fun findKnownCustomer(words: List<String>, customers: List<Customer>): Customer? {
         if (words.isEmpty() || customers.isEmpty()) return null
@@ -316,19 +460,15 @@ object BengaliVoiceParser {
             .split(",", "।", ";", "|")
             .map { it.trim() }
             .filter { it.isNotBlank() }
-
-        val (name, village) = when {
-            commaParts.size >= 2 -> commaParts[0] to commaParts[1]
-            commaParts.size == 1 -> {
-                val words = commaParts[0].split(Regex("\\s+")).filter { it.isNotBlank() }
-                if (words.size >= 2) {
-                    words.first() to words.drop(1).joinToString(" ")
-                } else {
-                    commaParts[0] to ""
-                }
-            }
-            else -> "" to ""
-        }
+        val words = commaParts
+            .flatMap { it.split(Regex("\\s+")) }
+            .filter { it.isNotBlank() }
+        val assigned = assignByLabelsAndKnownValues(words, emptyList(), emptyList())
+        var name = assigned.name
+        var village = assigned.village
+        val leftover = assigned.unlabeled.toMutableList()
+        if (name.isBlank() && leftover.isNotEmpty()) name = leftover.removeAt(0)
+        if (village.isBlank() && leftover.isNotEmpty()) village = leftover.removeAt(0)
 
         return ParsedVoiceEntry(
             rawText = normalized,

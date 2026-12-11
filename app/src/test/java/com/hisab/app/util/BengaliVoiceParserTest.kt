@@ -89,4 +89,62 @@ class BengaliVoiceParserTest {
         assertEquals("করিম", draft.name)
         assertEquals(300.0, draft.amount)
     }
+
+    @Test
+    fun `gram label assigns village and never leaks village into product`() {
+        val draft = BengaliVoiceParser.parseDashboardCommand(
+            "করিম গ্রাম বড়লই দশ টাকা",
+            preferredAction = DashboardVoiceAction.BAKI
+        )
+        assertEquals("করিম", draft.name)
+        assertEquals("বড়লই", draft.village)
+        assertEquals("", draft.product)
+    }
+
+    @Test
+    fun `known product before name and village is recognized`() {
+        val draft = BengaliVoiceParser.parseDashboardCommand(
+            "বিস্কুট করিম গ্রাম বড়লই দশ টাকা",
+            preferredAction = DashboardVoiceAction.BAKI,
+            knownProducts = listOf("বিস্কুট")
+        )
+        assertEquals("বিস্কুট", draft.product)
+        assertEquals("করিম", draft.name)
+        assertEquals("বড়লই", draft.village)
+    }
+
+    @Test
+    fun `positional product before village remains order independent`() {
+        val draft = BengaliVoiceParser.parseDashboardCommand(
+            "করিম বড়লই বিস্কুট দশ টাকা",
+            preferredAction = DashboardVoiceAction.BAKI,
+            knownProducts = listOf("বিস্কুট")
+        )
+        assertEquals("বিস্কুট", draft.product)
+        assertEquals("করিম", draft.name)
+        assertEquals("বড়লই", draft.village)
+    }
+
+    @Test
+    fun `gram first with name later parses both fields`() {
+        val draft = BengaliVoiceParser.parseDashboardCommand(
+            "গ্রাম বড়লই করিম দশ টাকা",
+            preferredAction = DashboardVoiceAction.BAKI
+        )
+        assertEquals("করিম", draft.name)
+        assertEquals("বড়লই", draft.village)
+        assertEquals("", draft.product)
+    }
+
+    @Test
+    fun `history product spoken first is not treated as name`() {
+        val draft = BengaliVoiceParser.parseDashboardCommand(
+            "সাবান করিম গ্রাম বড়লই পাঁচ টাকা",
+            preferredAction = DashboardVoiceAction.BAKI,
+            knownProducts = listOf("সাবান")
+        )
+        assertEquals("সাবান", draft.product)
+        assertEquals("করিম", draft.name)
+        assertEquals("বড়লই", draft.village)
+    }
 }
