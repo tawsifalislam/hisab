@@ -17,6 +17,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,12 +26,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -504,23 +504,25 @@ private fun VoiceConfirmationDialog(
                 setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .imePadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 24.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                ),
-            contentAlignment = Alignment.Center
-        ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val cardMaxHeight = maxHeight * 0.6f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(top = 20.dp, start = 20.dp, end = 20.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    ),
+                contentAlignment = Alignment.TopCenter
+            ) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
+                    .heightIn(max = cardMaxHeight)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -530,17 +532,16 @@ private fun VoiceConfirmationDialog(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 6.dp
             ) {
-                Column(Modifier.padding(24.dp)) {
+                Column(Modifier.padding(16.dp)) {
                     Text(
                         "ভয়েস হিসাব নিশ্চিত করুন",
                         style = MaterialTheme.typography.headlineSmall
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(8.dp))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .heightIn(max = 520.dp)
                             .verticalScroll(scrollState),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -614,15 +615,20 @@ private fun VoiceConfirmationDialog(
                     Text(error!!, color = OverdueRed, style = MaterialTheme.typography.bodySmall)
                 }
             }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) { Text("বাতিল") }
-                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                    ) {
+                        Text("বাতিল", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
                     Button(
+                        modifier = Modifier.weight(1f),
                         onClick = {
                             val amount = BengaliFormat.parseAmount(amountText)
                             when {
@@ -631,9 +637,16 @@ private fun VoiceConfirmationDialog(
                                 else -> onConfirm(name.trim(), village.trim(), phone.trim(), amount, type, dateMillis)
                             }
                         },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = DarkTeal)
                     ) {
-                        Text("নিশ্চিত ও সংরক্ষণ")
+                        Text(
+                            "সংরক্ষণ করুন",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     }
                 }
                 }

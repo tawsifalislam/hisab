@@ -28,3 +28,12 @@ When the build succeeds, tell me the APK path (app/build/outputs/apk/debug/app-d
 ৫. APK পাবেন: `app/build/outputs/apk/debug/app-debug.apk` — ডাউনলোড করে ফোনে ইনস্টল করুন।
 
 নোট: PDF Customizer-এর APK-ও একইভাবে Codespaces-এ (JDK 21 + Android SDK 34, Gradle) বানানো হয়েছিল, তাই এই পথটা পরীক্ষিত। প্রথম বিল্ডে SDK বসাতে একটু সময় লাগতে পারে — Copilot-কে বললেই ও সেটা করে দেবে।
+
+---
+
+## Hisab v2.4-debug — ভয়েস হিসাব নিশ্চিতকরণ ডায়ালগ
+
+- Dashboard এবং কাস্টমার-লিস্টের ভয়েস ডায়ালগের কার্ড ওপরের দিকে স্থির থাকবে; IME padding বা keyboard height-এর ওপর অবস্থান/আকার নির্ভর করবে না।
+- ছোট স্ক্রিনে ক্ষেত্রগুলো কার্ডের ভেতরে স্ক্রল করবে; amount-এর decimal keyboard অপরিবর্তিত থাকবে।
+- সংরক্ষণ বাটনের এক-লাইনের লেবেল: “সংরক্ষণ করুন”।
+- সংস্করণ: `versionCode 24`, `versionName 2.4-debug`; একই debug signing key-তে APK তৈরি।

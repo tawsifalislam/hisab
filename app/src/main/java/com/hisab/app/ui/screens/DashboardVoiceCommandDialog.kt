@@ -22,15 +22,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,8 +40,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -67,7 +66,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -85,7 +83,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -626,25 +626,7 @@ private fun DashboardVoiceConfirmationDialog(
     var description by remember(draft.rawText) { mutableStateOf(draft.description) }
     var product by remember(draft.rawText) { mutableStateOf(draft.product) }
     var validationError by remember(draft.rawText) { mutableStateOf<String?>(null) }
-    val focusScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
-    val nameRequester = remember { BringIntoViewRequester() }
-    val villageRequester = remember { BringIntoViewRequester() }
-    val productRequester = remember { BringIntoViewRequester() }
-    val descriptionRequester = remember { BringIntoViewRequester() }
-    val amountRequester = remember { BringIntoViewRequester() }
-
-    fun bringFieldIntoView(requester: BringIntoViewRequester): Modifier =
-        Modifier
-            .bringIntoViewRequester(requester)
-            .onFocusChanged { focusState ->
-                if (focusState.isFocused) {
-                    focusScope.launch {
-                        delay(300)
-                        requester.bringIntoView()
-                    }
-                }
-            }
 
     val amount = BengaliFormat.parseAmount(amountText)
     val selectedCustomer = knownCustomers.firstOrNull { it.id == selectedCustomerId }
@@ -672,24 +654,25 @@ private fun DashboardVoiceConfirmationDialog(
                 setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                // Keep IME handling in one place; the dialog window itself never resizes.
-                .imePadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 24.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                ),
-            contentAlignment = Alignment.Center
-        ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val cardMaxHeight = maxHeight * 0.6f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(top = 20.dp, start = 20.dp, end = 20.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    ),
+                contentAlignment = Alignment.TopCenter
+            ) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
+                    .heightIn(max = cardMaxHeight)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -699,19 +682,18 @@ private fun DashboardVoiceConfirmationDialog(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 6.dp
             ) {
-                Column(Modifier.padding(24.dp)) {
+                Column(Modifier.padding(16.dp)) {
                     Text(
                         "হিসাবটি নিশ্চিত করুন",
                         style = MaterialTheme.typography.headlineSmall
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(8.dp))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .heightIn(max = 520.dp)
                             .verticalScroll(scrollState),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                 Text(
                     text = if (draft.rawText.isBlank()) "কথা বোঝা যায়নি। আবার বলুন অথবা নিচে তথ্য ঠিক করুন।"
@@ -742,7 +724,7 @@ private fun DashboardVoiceConfirmationDialog(
                         },
                         label = { Text("নাম") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().then(bringFieldIntoView(nameRequester))
+                        modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = village,
@@ -753,7 +735,7 @@ private fun DashboardVoiceConfirmationDialog(
                         },
                         label = { Text("গ্রাম / এলাকা") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().then(bringFieldIntoView(villageRequester))
+                        modifier = Modifier.fillMaxWidth()
                     )
                 } else if (action == DashboardVoiceAction.BAKI_JOMA) {
                     ExposedDropdownMenuBox(
@@ -802,9 +784,7 @@ private fun DashboardVoiceConfirmationDialog(
                         onValueChange = { description = it },
                         label = { Text("বিবরণ (ঐচ্ছিক)") },
                         singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(bringFieldIntoView(descriptionRequester))
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 if (action != DashboardVoiceAction.EXPENSE) {
@@ -813,9 +793,7 @@ private fun DashboardVoiceConfirmationDialog(
                         onValueChange = { product = it },
                         label = { Text("পণ্য (ঐচ্ছিক)") },
                         singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(bringFieldIntoView(productRequester))
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 OutlinedTextField(
@@ -824,9 +802,7 @@ private fun DashboardVoiceConfirmationDialog(
                     label = { Text("টাকার অঙ্ক (৳)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(bringFieldIntoView(amountRequester))
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Text(
                     text = "সংরক্ষণের আগে নাম, গ্রাম, টাকা ও হিসাবের ধরন মিলিয়ে নিন।",
@@ -835,17 +811,30 @@ private fun DashboardVoiceConfirmationDialog(
                 validationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = onRetry, enabled = !isSaving) { Text("আবার বলুন") }
-                        TextButton(onClick = onDismiss, enabled = !isSaving) { Text("বাতিল") }
-                        Spacer(Modifier.width(8.dp))
+                        TextButton(
+                            onClick = onRetry,
+                            enabled = !isSaving,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                        ) {
+                            Text("আবার বলুন", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
+                        TextButton(
+                            onClick = onDismiss,
+                            enabled = !isSaving,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                        ) {
+                            Text("বাতিল", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
                         Button(
+                            modifier = Modifier.weight(1f),
                             enabled = canSave && !isSaving,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             onClick = {
                                 val selectedAction = action
                                 val parsedAmount = amount
@@ -872,7 +861,13 @@ private fun DashboardVoiceConfirmationDialog(
                                 }
                             }
                         ) {
-                            Text(if (isSaving) "সংরক্ষণ হচ্ছে…" else "নিশ্চিত করে সংরক্ষণ")
+                            Text(
+                                if (isSaving) "সংরক্ষণ হচ্ছে…" else "সংরক্ষণ করুন",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         }
                     }
                 }
