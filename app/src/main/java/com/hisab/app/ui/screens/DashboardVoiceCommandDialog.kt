@@ -5,10 +5,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.WindowManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
@@ -20,9 +20,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,12 +29,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,8 +45,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -59,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
@@ -66,10 +63,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,16 +76,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
 import com.hisab.app.data.local.entity.Customer
 import com.hisab.app.ui.theme.PrimaryGreen
@@ -376,7 +370,7 @@ fun DashboardVoiceCommandDialog(
             }
         )
     } else if (!showPermissionExplanation && currentDraft != null) {
-        DashboardVoiceConfirmationDialog(
+        DashboardVoiceConfirmationOverlay(
             draft = currentDraft,
             knownCustomers = knownCustomers,
             errorMessage = errorMessage,
@@ -606,7 +600,7 @@ private fun VoiceMicButton(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun DashboardVoiceConfirmationDialog(
+private fun DashboardVoiceConfirmationOverlay(
     draft: DashboardVoiceDraft,
     knownCustomers: List<Customer>,
     errorMessage: String?,
@@ -637,64 +631,44 @@ private fun DashboardVoiceConfirmationDialog(
         null -> false
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    BackHandler(onBack = onDismiss)
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(1f)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RectangleShape
     ) {
-        val view = LocalView.current
-        SideEffect {
-            (view.parent as? DialogWindowProvider)?.window?.apply {
-                setLayout(
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT
-                )
-                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
-            }
-        }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val cardMaxHeight = maxHeight * 0.6f
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(top = 20.dp, start = 20.dp, end = 20.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    ),
-                contentAlignment = Alignment.TopCenter
-            ) {
-            Surface(
+        Column(Modifier.fillMaxSize()) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 560.dp)
-                    .heightIn(max = cardMaxHeight)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    ),
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        "হিসাবটি নিশ্চিত করুন",
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .verticalScroll(scrollState),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "বন্ধ করুন")
+                }
+                Text(
+                    text = "হিসাবটি নিশ্চিত করুন",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.size(48.dp))
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = if (draft.rawText.isBlank()) "কথা বোঝা যায়নি। আবার বলুন অথবা নিচে তথ্য ঠিক করুন।"
                     else "শোনা গেছে: “${draft.rawText}”",
@@ -738,35 +712,40 @@ private fun DashboardVoiceConfirmationDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else if (action == DashboardVoiceAction.BAKI_JOMA) {
-                    ExposedDropdownMenuBox(
-                        expanded = customerMenuExpanded,
-                        onExpandedChange = { customerMenuExpanded = !customerMenuExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = selectedCustomer?.let { "${it.name} • ${it.village}" }.orEmpty(),
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("কাস্টমার") },
-                            placeholder = { Text("কাস্টমার বেছে নিন") },
-                            trailingIcon = {
-                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = customerMenuExpanded)
-                            },
-                            modifier = Modifier.menuAnchor().fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = customerMenuExpanded,
-                            onDismissRequest = { customerMenuExpanded = false }
+                    OutlinedTextField(
+                        value = selectedCustomer?.let { "${it.name} • ${it.village}" }.orEmpty(),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("কাস্টমার") },
+                        placeholder = { Text("কাস্টমার বেছে নিন") },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = if (customerMenuExpanded) "বন্ধ করুন" else "কাস্টমার বেছে নিন"
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { customerMenuExpanded = !customerMenuExpanded }
+                    )
+                    if (customerMenuExpanded) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp)
                         ) {
-                            knownCustomers.forEach { customer ->
-                                DropdownMenuItem(
-                                    text = { Text("${customer.name} • ${customer.village.ifBlank { "-" }}") },
-                                    onClick = {
-                                        selectedCustomerId = customer.id
-                                        name = customer.name
-                                        village = customer.village
-                                        customerMenuExpanded = false
-                                    }
-                                )
+                            Column {
+                                knownCustomers.forEach { customer ->
+                                    DropdownMenuItem(
+                                        text = { Text("${customer.name} • ${customer.village.ifBlank { "-" }}") },
+                                        onClick = {
+                                            selectedCustomerId = customer.id
+                                            name = customer.name
+                                            village = customer.village
+                                            customerMenuExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -811,65 +790,65 @@ private fun DashboardVoiceConfirmationDialog(
                 validationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = onRetry,
-                            enabled = !isSaving,
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onRetry,
+                    enabled = !isSaving,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                ) {
+                    Text("আবার বলুন", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onDismiss,
+                    enabled = !isSaving,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                ) {
+                    Text("বাতিল", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+                Button(
+                    modifier = Modifier.weight(1.8f),
+                    enabled = canSave && !isSaving,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    onClick = {
+                        val selectedAction = action
+                        val parsedAmount = amount
+                        if (selectedAction == null || parsedAmount == null || parsedAmount <= 0) {
+                            validationError = "সঠিক হিসাবের ধরন ও টাকার অঙ্ক দিন।"
+                        } else if (selectedAction == DashboardVoiceAction.BAKI &&
+                            (name.isBlank() || village.isBlank())
                         ) {
-                            Text("আবার বলুন", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                        }
-                        TextButton(
-                            onClick = onDismiss,
-                            enabled = !isSaving,
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                            validationError = "বাকির জন্য নাম ও গ্রাম লিখুন।"
+                        } else if (selectedAction == DashboardVoiceAction.BAKI_JOMA &&
+                            selectedCustomer == null
                         ) {
-                            Text("বাতিল", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                        }
-                        Button(
-                            modifier = Modifier.weight(1f),
-                            enabled = canSave && !isSaving,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                            onClick = {
-                                val selectedAction = action
-                                val parsedAmount = amount
-                                if (selectedAction == null || parsedAmount == null || parsedAmount <= 0) {
-                                    validationError = "সঠিক হিসাবের ধরন ও টাকার অঙ্ক দিন।"
-                                } else if (selectedAction == DashboardVoiceAction.BAKI &&
-                                    (name.isBlank() || village.isBlank())
-                                ) {
-                                    validationError = "বাকির জন্য নাম ও গ্রাম লিখুন।"
-                                } else if (selectedAction == DashboardVoiceAction.BAKI_JOMA &&
-                                    selectedCustomer == null
-                                ) {
-                                    validationError = "বাকি জমার কাস্টমার বেছে নিন।"
-                                } else {
-                                    onSave(
-                                        selectedAction,
-                                        selectedCustomer?.id,
-                                        parsedAmount,
-                                        name.trim(),
-                                        village.trim(),
-                                        description.trim(),
-                                        product.trim()
-                                    )
-                                }
-                            }
-                        ) {
-                            Text(
-                                if (isSaving) "সংরক্ষণ হচ্ছে…" else "সংরক্ষণ করুন",
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
+                            validationError = "বাকি জমার কাস্টমার বেছে নিন।"
+                        } else {
+                            onSave(
+                                selectedAction,
+                                selectedCustomer?.id,
+                                parsedAmount,
+                                name.trim(),
+                                village.trim(),
+                                description.trim(),
+                                product.trim()
                             )
                         }
-                        }
                     }
+                ) {
+                    Text(
+                        if (isSaving) "সংরক্ষণ হচ্ছে…" else "সংরক্ষণ করুন",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

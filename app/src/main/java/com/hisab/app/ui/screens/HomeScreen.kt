@@ -96,9 +96,10 @@ fun HomeScreen(
     onSaveVoiceCommand: (DashboardVoiceDraft, Double, String, String, String, String, (String?) -> Unit) -> Unit
 ) {
     var showVoiceCommand by remember { mutableStateOf(false) }
-    Scaffold(
-        containerColor = Cream,
-        topBar = {
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Cream,
+            topBar = {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -144,8 +145,8 @@ fun HomeScreen(
                     actionIconContentColor = Color.White
                 )
             )
-        },
-        bottomBar = {
+            },
+            bottomBar = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -173,20 +174,20 @@ fun HomeScreen(
                     )
                 }
             }
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(
-                start = 14.dp,
-                top = 14.dp,
-                end = 14.dp,
-                bottom = 28.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+            }
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(
+                    start = 14.dp,
+                    top = 14.dp,
+                    end = 14.dp,
+                    bottom = 28.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             if (uiState.overdueCount > 0) {
                 item {
                     Card(
@@ -331,6 +332,7 @@ fun HomeScreen(
                         Spacer(Modifier.weight(1f))
                     }
                 }
+            }
             }
         }
 
