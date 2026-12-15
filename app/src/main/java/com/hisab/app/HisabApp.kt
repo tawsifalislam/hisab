@@ -16,6 +16,7 @@ import com.hisab.app.data.repository.DriveBackupRepository
 import com.hisab.app.data.repository.AccountSession
 import com.hisab.app.worker.BakiReminderWorker
 import com.hisab.app.worker.CloudSyncWorker
+import com.hisab.app.worker.DriveBackupWorker
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.postgrest.Postgrest
@@ -153,5 +154,6 @@ class HisabApp : Application() {
         super.onCreate()
         BakiReminderWorker.scheduleDaily(this)
         CloudSyncWorker.schedule(this)
+        DriveBackupWorker.scheduleDaily(this)
     }
 }

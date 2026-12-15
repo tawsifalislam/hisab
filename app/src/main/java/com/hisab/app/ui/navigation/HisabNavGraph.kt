@@ -279,7 +279,10 @@ fun HisabNavGraph(
                 uiState = state,
                 onBack = { navController.popBackStack() },
                 onCustomerClick = { id -> navController.navigate(Routes.customerDetail(id)) },
-                onOpenSettings = { navController.navigate(Routes.SETTINGS) }
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                onCustomerSelectionChanged = vm::setCustomerSelected,
+                onSelectAll = vm::selectAllWithPhone,
+                onClearSelection = vm::clearSelection
             )
         }
 
@@ -324,7 +327,6 @@ fun HisabNavGraph(
                 googleAccountEmail = googleAccountEmail,
                 onGoogleSignInCompleted = vm::googleSignInCompleted,
                 onGoogleSignOut = vm::signOutGoogle,
-                onBackupNow = vm::backupNow,
                 onListBackups = vm::listBackupFiles,
                 backupFiles = backupFiles,
                 onRestoreBackup = vm::restoreFromBackup,
@@ -360,7 +362,6 @@ fun HisabNavGraph(
                 googleAccountEmail = googleAccountEmail,
                 onGoogleSignInCompleted = vm::googleSignInCompleted,
                 onGoogleSignOut = vm::signOutGoogle,
-                onBackupNow = vm::backupNow,
                 onListBackups = vm::listBackupFiles,
                 backupFiles = backupFiles,
                 onRestoreBackup = vm::restoreFromBackup,

@@ -45,14 +45,16 @@ class DriveBackupRepository(
     fun lastBackupTime(ownerId: String): Long =
         backupPreferences.getLong("last_backup:$ownerId", 0L)
 
+    fun lastBackupTime(ownerId: String, account: GoogleSignInAccount): Long =
+        backupPreferences.getLong(accountBackupPreferenceKey(ownerId, account), 0L)
+
     suspend fun signOut(): Unit = Unit
 
     suspend fun backup(ownerId: String, account: GoogleSignInAccount): Long = withContext(Dispatchers.IO) {
         val drive = createDrive(account)
         val snapshot = buildSnapshot(ownerId)
         val bytes = json.encodeToString(snapshot).toByteArray(Charsets.UTF_8)
-        val folderId = getOrCreateBackupFolder(drive)
-        val existing = listFiles(drive, folderId)
+        val existing = listFiles(drive)
         val first = existing.sortedByDescending { it.modifiedTimeMillis ?: 0L }.firstOrNull()
         val media = ByteArrayContent("application/json", bytes)
 
@@ -63,6 +65,7 @@ class DriveBackupRepository(
                 drive.files().update(duplicate.id, DriveFile().setTrashed(true)).execute()
             }
         } else {
+            val folderId = getOrCreateBackupFolder(drive)
             val metadata = DriveFile()
                 .setName("hisab-backup.json")
                 .setMimeType("application/json")
@@ -71,15 +74,17 @@ class DriveBackupRepository(
         }
 
         val now = System.currentTimeMillis()
-        backupPreferences.edit().putLong("last_backup:$ownerId", now).apply()
+        backupPreferences.edit()
+            .putLong("last_backup:$ownerId", now)
+            .putLong(accountBackupPreferenceKey(ownerId, account), now)
+            .apply()
         now
     }
 
     suspend fun listBackups(ownerId: String, account: GoogleSignInAccount): List<DriveBackupFile> =
         withContext(Dispatchers.IO) {
             val drive = createDrive(account)
-            val folderId = getOrCreateBackupFolder(drive)
-            listFiles(drive, folderId)
+            listFiles(drive)
         }
 
     suspend fun restore(
@@ -115,6 +120,11 @@ class DriveBackupRepository(
         ).setApplicationName("Hisab").build()
     }
 
+    private fun accountBackupPreferenceKey(ownerId: String, account: GoogleSignInAccount): String {
+        val accountId = account.id ?: account.email ?: "unknown"
+        return "last_backup:$ownerId:$accountId"
+    }
+
     private fun getOrCreateBackupFolder(drive: Drive): String {
         val result = drive.files().list()
             .setQ("name='Hisab Backup' and mimeType='application/vnd.google-apps.folder' and 'root' in parents and trashed=false")
@@ -131,21 +141,28 @@ class DriveBackupRepository(
         return drive.files().create(metadata).setFields("id").execute().id
     }
 
-    private fun listFiles(drive: Drive, folderId: String): List<DriveBackupFile> {
-        val result = drive.files().list()
-            .setQ("'$folderId' in parents and name='hisab-backup.json' and trashed=false")
-            .setSpaces("drive")
-            .setFields("files(id,name,modifiedTime)")
-            .setOrderBy("modifiedTime desc")
-            .setPageSize(100)
-            .execute()
-        return result.files.orEmpty().map {
-            DriveBackupFile(
-                id = it.id,
-                name = it.name,
-                modifiedTimeMillis = it.modifiedTime?.value
-            )
-        }
+    private fun listFiles(drive: Drive): List<DriveBackupFile> {
+        val files = mutableListOf<DriveBackupFile>()
+        var pageToken: String? = null
+        do {
+            val request = drive.files().list()
+                .setQ("name='hisab-backup.json' and trashed=false")
+                .setSpaces("drive")
+                .setFields("nextPageToken,files(id,name,modifiedTime)")
+                .setOrderBy("modifiedTime desc")
+                .setPageSize(100)
+            pageToken?.let(request::setPageToken)
+            val result = request.execute()
+            files += result.files.orEmpty().map {
+                DriveBackupFile(
+                    id = it.id,
+                    name = it.name,
+                    modifiedTimeMillis = it.modifiedTime?.value
+                )
+            }
+            pageToken = result.nextPageToken
+        } while (pageToken != null)
+        return files
     }
 
     private suspend fun buildSnapshot(ownerId: String): DriveBackupSnapshot {

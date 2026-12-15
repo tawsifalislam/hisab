@@ -95,7 +95,6 @@ fun SettingsScreen(
     googleAccountEmail: String?,
     onGoogleSignInCompleted: (com.google.android.gms.auth.api.signin.GoogleSignInAccount?) -> Unit,
     onGoogleSignOut: (() -> Unit) -> Unit,
-    onBackupNow: ((Boolean, String) -> Unit) -> Unit,
     onListBackups: ((Boolean, String) -> Unit) -> Unit,
     backupFiles: List<DriveBackupFile>,
     onRestoreBackup: (DriveBackupFile, (Boolean, String) -> Unit) -> Unit,
@@ -142,7 +141,7 @@ fun SettingsScreen(
             item {
                 SettingsSectionCard("ব্যাকআপ") {
                     SettingsOverviewRow("Google অ্যাকাউন্ট", googleAccountEmail ?: "সংযুক্ত নেই", "googleAccount") { onNavigateEdit(it) }
-                    SettingsOverviewRow("Google Drive ব্যাকআপ", lastBackupText, "googleBackup") { onNavigateEdit(it) }
+                    SettingsOverviewRow("স্বয়ংক্রিয় ব্যাকআপ: প্রতিদিন", lastBackupText, "googleBackup") { onNavigateEdit(it) }
                     SettingsOverviewRow("ড্রাইভ থেকে রিস্টোর", driveStatus.ifBlank { "ব্যাকআপ ফাইল বেছে নিন" }, "driveRestore") { onNavigateEdit(it) }
                     SettingsOverviewRow(
                         "ড্রাইভের ব্যাকআপ হারিয়ে গেলে রিস্টোর করুন",
@@ -274,7 +273,6 @@ fun SettingsEditScreen(
     googleAccountEmail: String?,
     onGoogleSignInCompleted: (com.google.android.gms.auth.api.signin.GoogleSignInAccount?) -> Unit,
     onGoogleSignOut: (() -> Unit) -> Unit,
-    onBackupNow: ((Boolean, String) -> Unit) -> Unit,
     onListBackups: ((Boolean, String) -> Unit) -> Unit,
     backupFiles: List<DriveBackupFile>,
     onRestoreBackup: (DriveBackupFile, (Boolean, String) -> Unit) -> Unit,
@@ -428,10 +426,7 @@ fun SettingsEditScreen(
                     }
                 }
                 "googleBackup" -> {
-                    Button(enabled = !busy, onClick = {
-                        busy = true
-                        onBackupNow { _, message -> busy = false; scope.launch { snackbar.showSnackbar(message) } }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("এখনই ব্যাকআপ নিন") }
+                    Text("স্বয়ংক্রিয় ব্যাকআপ: প্রতিদিন", color = TextPrimary)
                 }
                 "driveRestore" -> {
                     OutlinedButton(enabled = !busy, onClick = {
@@ -566,7 +561,6 @@ private fun SettingsScreenLegacy(
     googleAccountEmail: String?,
     onGoogleSignInCompleted: (com.google.android.gms.auth.api.signin.GoogleSignInAccount?) -> Unit,
     onGoogleSignOut: (() -> Unit) -> Unit,
-    onBackupNow: ((Boolean, String) -> Unit) -> Unit,
     onListBackups: ((Boolean, String) -> Unit) -> Unit,
     backupFiles: List<DriveBackupFile>,
     onRestoreBackup: (DriveBackupFile, (Boolean, String) -> Unit) -> Unit,
@@ -688,6 +682,7 @@ private fun SettingsScreenLegacy(
                             else "সংযুক্ত অ্যাকাউন্ট: $googleAccountEmail",
                             color = TextSecondary
                         )
+                        Text("স্বয়ংক্রিয় ব্যাকআপ: প্রতিদিন", color = TextSecondary)
                         Text(lastBackupText, color = TextSecondary)
                         if (driveStatus.isNotBlank()) Text(driveStatus, color = TextSecondary)
 
@@ -708,19 +703,6 @@ private fun SettingsScreenLegacy(
                                 Text("Google অ্যাকাউন্ট দিয়ে সাইন ইন")
                             }
                         } else {
-                            Button(
-                                enabled = !driveBusy,
-                                onClick = {
-                                    driveBusy = true
-                                    onBackupNow { success, message ->
-                                        driveBusy = false
-                                        scope.launch { snackbarHostState.showSnackbar(message) }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("এখনই ব্যাকআপ নিন")
-                            }
                             OutlinedButton(
                                 enabled = !driveBusy,
                                 onClick = {

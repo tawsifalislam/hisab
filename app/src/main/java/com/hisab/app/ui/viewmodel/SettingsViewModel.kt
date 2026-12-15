@@ -1,7 +1,12 @@
 package com.hisab.app.ui.viewmodel
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
@@ -9,9 +14,10 @@ import com.google.android.gms.common.api.Scope
 import com.google.api.services.drive.DriveScopes
 import com.hisab.app.HisabApp
 import com.hisab.app.data.local.entity.Settings
-import com.hisab.app.data.repository.SettingsRepository
 import com.hisab.app.data.repository.DriveBackupFile
 import com.hisab.app.data.repository.RestoreRequest
+import com.hisab.app.data.repository.SettingsRepository
+import com.hisab.app.worker.DriveBackupWorker
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,12 +55,35 @@ class SettingsViewModel(
     private val _restoreRequests = MutableStateFlow<List<RestoreRequest>>(emptyList())
     val restoreRequests = _restoreRequests.asStateFlow()
 
+    private val backupReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != DriveBackupWorker.ACTION_BACKUP_SUCCEEDED) return
+            val time = intent.getLongExtra(DriveBackupWorker.EXTRA_BACKUP_TIME, 0L)
+            if (time > 0L) {
+                _lastBackupTime.value = time
+                _driveStatus.value = "Google Drive-এ স্বয়ংক্রিয় ব্যাকআপ সম্পন্ন হয়েছে"
+            }
+        }
+    }
+
     init {
+        ContextCompat.registerReceiver(
+            app,
+            backupReceiver,
+            IntentFilter(DriveBackupWorker.ACTION_BACKUP_SUCCEEDED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         refreshRestoreRequests()
+    }
+
+    override fun onCleared() {
+        app.unregisterReceiver(backupReceiver)
+        super.onCleared()
     }
 
     fun googleSignInCompleted(account: GoogleSignInAccount?) {
         _googleAccountEmail.value = account?.email
+        if (account != null) DriveBackupWorker.enqueueAfterSignIn(app)
     }
 
     fun signOutGoogle(onDone: () -> Unit) {
@@ -67,29 +96,6 @@ class SettingsViewModel(
             _googleAccountEmail.value = null
             _driveStatus.value = "Google অ্যাকাউন্ট থেকে সাইন আউট হয়েছে"
             onDone()
-        }
-    }
-
-    fun backupNow(onDone: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
-            val account = GoogleSignIn.getLastSignedInAccount(app)
-                ?: run {
-                    val message = "আগে Google অ্যাকাউন্টে সাইন ইন করুন"
-                    _driveStatus.value = message
-                    onDone(false, message)
-                    return@launch
-                }
-            try {
-                val time = app.driveBackupRepository.backup(ownerId, account)
-                _lastBackupTime.value = time
-                val message = "Google Drive-এ ব্যাকআপ সম্পন্ন হয়েছে"
-                _driveStatus.value = message
-                onDone(true, message)
-            } catch (error: Exception) {
-                val message = "ব্যাকআপ করা যায়নি। ড্রাইভ সংযোগ বা অনুমতি যাচাই করুন"
-                _driveStatus.value = message
-                onDone(false, message)
-            }
         }
     }
 

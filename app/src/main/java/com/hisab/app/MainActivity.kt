@@ -25,6 +25,7 @@ import com.hisab.app.ui.theme.HisabTheme
 import com.hisab.app.ui.viewmodel.AppLockViewModel
 import com.hisab.app.ui.viewmodel.HisabViewModelFactory
 import com.hisab.app.worker.BakiReminderWorker
+import com.hisab.app.worker.DriveBackupWorker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     val session = app.authRepository.currentSession() ?: app.activeLocalSession()
                     session?.let(app::saveActiveLocalSession)
+                    session?.let { DriveBackupWorker.enqueueIfDue(app, it.userId) }
                     accountSession = session
                     accountChecked = true
                     delay(900)
