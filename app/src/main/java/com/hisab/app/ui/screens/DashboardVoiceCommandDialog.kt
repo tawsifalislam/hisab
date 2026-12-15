@@ -19,6 +19,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,13 +29,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -69,6 +71,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,7 +81,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -97,8 +99,6 @@ import com.hisab.app.util.DashboardVoiceAction
 import com.hisab.app.util.DashboardVoiceDraft
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.distinctUntilChanged
-import androidx.compose.runtime.snapshotFlow
 
 @Composable
 fun DashboardVoiceCommandDialog(
@@ -633,37 +633,16 @@ private fun DashboardVoiceConfirmationDialog(
     val productRequester = remember { BringIntoViewRequester() }
     val descriptionRequester = remember { BringIntoViewRequester() }
     val amountRequester = remember { BringIntoViewRequester() }
-    var focusedRequester by remember { mutableStateOf<BringIntoViewRequester?>(null) }
-    val density = LocalDensity.current
-    val view = LocalView.current
-    val imeInsets = WindowInsets.ime
-
-    LaunchedEffect(view) {
-        (view.parent as? DialogWindowProvider)?.window?.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        )
-    }
-
-    LaunchedEffect(focusedRequester) {
-        val requester = focusedRequester ?: return@LaunchedEffect
-        snapshotFlow {
-            val bottom = imeInsets.getBottom(density)
-            bottom to (bottom > 0)
-        }.distinctUntilChanged().collect {
-            delay(100)
-            requester.bringIntoView()
-        }
-    }
 
     fun bringFieldIntoView(requester: BringIntoViewRequester): Modifier =
         Modifier
             .bringIntoViewRequester(requester)
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) {
-                    focusedRequester = requester
-                    focusScope.launch { requester.bringIntoView() }
-                } else if (focusedRequester === requester) {
-                    focusedRequester = null
+                    focusScope.launch {
+                        delay(300)
+                        requester.bringIntoView()
+                    }
                 }
             }
 
@@ -676,16 +655,64 @@ private fun DashboardVoiceConfirmationDialog(
         null -> false
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("হিসাবটি নিশ্চিত করুন", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val view = LocalView.current
+        SideEffect {
+            (view.parent as? DialogWindowProvider)?.window?.apply {
+                setLayout(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT
+                )
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                // Keep IME handling in one place; the dialog window itself never resizes.
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
                 modifier = Modifier
-                    .imePadding()
-                    .verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp
             ) {
+                Column(Modifier.padding(24.dp)) {
+                    Text(
+                        "হিসাবটি নিশ্চিত করুন",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(max = 520.dp)
+                            .verticalScroll(scrollState),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                 Text(
                     text = if (draft.rawText.isBlank()) "কথা বোঝা যায়নি। আবার বলুন অথবা নিচে তথ্য ঠিক করুন।"
                     else "শোনা গেছে: “${draft.rawText}”",
@@ -808,46 +835,50 @@ private fun DashboardVoiceConfirmationDialog(
                 validationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = canSave && !isSaving,
-                onClick = {
-                    val selectedAction = action
-                    val parsedAmount = amount
-                    if (selectedAction == null || parsedAmount == null || parsedAmount <= 0) {
-                        validationError = "সঠিক হিসাবের ধরন ও টাকার অঙ্ক দিন।"
-                    } else if (selectedAction == DashboardVoiceAction.BAKI &&
-                        (name.isBlank() || village.isBlank())
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        validationError = "বাকির জন্য নাম ও গ্রাম লিখুন।"
-                    } else if (selectedAction == DashboardVoiceAction.BAKI_JOMA &&
-                        selectedCustomer == null
-                    ) {
-                        validationError = "বাকি জমার কাস্টমার বেছে নিন।"
-                    } else {
-                        onSave(
-                            selectedAction,
-                            selectedCustomer?.id,
-                            parsedAmount,
-                            name.trim(),
-                            village.trim(),
-                            description.trim(),
-                            product.trim()
-                        )
+                        TextButton(onClick = onRetry, enabled = !isSaving) { Text("আবার বলুন") }
+                        TextButton(onClick = onDismiss, enabled = !isSaving) { Text("বাতিল") }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            enabled = canSave && !isSaving,
+                            onClick = {
+                                val selectedAction = action
+                                val parsedAmount = amount
+                                if (selectedAction == null || parsedAmount == null || parsedAmount <= 0) {
+                                    validationError = "সঠিক হিসাবের ধরন ও টাকার অঙ্ক দিন।"
+                                } else if (selectedAction == DashboardVoiceAction.BAKI &&
+                                    (name.isBlank() || village.isBlank())
+                                ) {
+                                    validationError = "বাকির জন্য নাম ও গ্রাম লিখুন।"
+                                } else if (selectedAction == DashboardVoiceAction.BAKI_JOMA &&
+                                    selectedCustomer == null
+                                ) {
+                                    validationError = "বাকি জমার কাস্টমার বেছে নিন।"
+                                } else {
+                                    onSave(
+                                        selectedAction,
+                                        selectedCustomer?.id,
+                                        parsedAmount,
+                                        name.trim(),
+                                        village.trim(),
+                                        description.trim(),
+                                        product.trim()
+                                    )
+                                }
+                            }
+                        ) {
+                            Text(if (isSaving) "সংরক্ষণ হচ্ছে…" else "নিশ্চিত করে সংরক্ষণ")
+                        }
                     }
                 }
-            ) {
-                Text(if (isSaving) "সংরক্ষণ হচ্ছে…" else "নিশ্চিত করে সংরক্ষণ")
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onRetry, enabled = !isSaving) { Text("আবার বলুন") }
-                TextButton(onClick = onDismiss, enabled = !isSaving) { Text("বাতিল") }
             }
         }
-    )
+    }
 }
 
 private const val MAX_LISTENING_MILLIS = 30_000L
