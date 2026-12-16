@@ -23,8 +23,8 @@ android {
         applicationId = "com.hisab.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 25
-        versionName = "2.5-debug"
+        versionCode = 26
+        versionName = "2.6-debug"
         buildConfigField(
             "String",
             "SUPABASE_URL",

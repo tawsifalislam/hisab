@@ -5,6 +5,13 @@ import com.hisab.app.data.local.HisabDatabase
 import com.hisab.app.data.local.entity.*
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.auth.auth
+import com.hisab.app.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -389,6 +396,55 @@ class CloudSyncRepository(
             }
         }
         restore(ownerId, download(ownerId))
+    }
+
+
+    @Serializable
+    data class AppFeedback(
+        @SerialName("user_id") val userId: String? = null,
+        val name: String = "",
+        @SerialName("shop_name") val shopName: String = "",
+        val phone: String = "",
+        val rating: Int? = null,
+        val message: String,
+        @SerialName("app_version") val appVersion: String = BuildConfig.VERSION_NAME
+    )
+
+    /** Returns true if emailed, false if only saved. Throws if both fail. */
+    suspend fun submitFeedback(feedback: AppFeedback): Boolean {
+        // 1) Edge Function: saves row + emails owner via Brevo (no mail app).
+        try {
+            val token = supabase.auth.currentSessionOrNull()?.accessToken
+                ?: BuildConfig.SUPABASE_ANON_KEY
+            val body = JSONObject().apply {
+                put("user_id", feedback.userId ?: JSONObject.NULL)
+                put("name", feedback.name); put("shop_name", feedback.shopName)
+                put("phone", feedback.phone)
+                put("rating", feedback.rating ?: JSONObject.NULL)
+                put("message", feedback.message); put("app_version", feedback.appVersion)
+            }.toString()
+            val result = withContext(Dispatchers.IO) {
+                val conn = URL(BuildConfig.SUPABASE_URL.trimEnd('/') +
+                    "/functions/v1/send-feedback").openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 15000; conn.readTimeout = 20000
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader()?.readText().orEmpty()
+                code to text
+            }
+            if (result.first in 200..299) {
+                return JSONObject(result.second).optBoolean("emailed", false)
+            }
+        } catch (_: Exception) { /* fall through to table insert */ }
+        // 2) Fallback: direct table insert so feedback is never lost.
+        supabase.from("app_feedback").insert(feedback)
+        return false
     }
 
     suspend fun createRestoreRequest(request: RestoreRequest) {

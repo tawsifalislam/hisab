@@ -198,6 +198,27 @@ class SettingsViewModel(
         }
     }
 
+
+    fun submitFeedback(name: String, rating: Int?, message: String,
+                       onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val settings = settingsRepository.getSettings()
+                val emailed = app.cloudSyncRepository.submitFeedback(
+                    com.hisab.app.data.repository.CloudSyncRepository.AppFeedback(
+                        userId = ownerId, name = name.trim(),
+                        shopName = settings.shopName, phone = settings.shopPhone,
+                        rating = rating, message = message.trim()
+                    )
+                )
+                onDone(true, if (emailed) "ধন্যবাদ! আপনার মতামত পাঠানো হয়েছে"
+                             else "ধন্যবাদ! আপনার মতামত সংরক্ষণ করা হয়েছে")
+            } catch (_: Exception) {
+                onDone(false, "মতামত পাঠানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন")
+            }
+        }
+    }
+
     fun formatLastBackup(time: Long): String =
         if (time <= 0L) "এখনও ব্যাকআপ নেওয়া হয়নি"
         else "শেষ ব্যাকআপ: " + SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale("bn", "BD")).format(Date(time))

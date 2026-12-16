@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,6 +25,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -169,6 +174,8 @@ fun SettingsScreen(
                 SettingsSectionCard("অ্যাপ") {
                     SettingsOverviewRow("তাগাদা মেসেজ টেমপ্লেট", settings.messageTemplate, "messageTemplate") { onNavigateEdit(it) }
                     SettingsOverviewRow("হালখাতার দাওয়াত টেমপ্লেট", settings.halkhataTemplate, "halkhataTemplate") { onNavigateEdit(it) }
+                    SettingsOverviewRow("সাধারণ জিজ্ঞাসা (FAQ)", "ব্যাকআপ, PIN, ভয়েস এন্ট্রি ও অন্যান্য", "faq") { onNavigateEdit(it) }
+                    SettingsOverviewRow("মতামত জানান", "আপনার মতামত সরাসরি আমাদের কাছে পাঠান", "feedback") { onNavigateEdit(it) }
                 }
             }
             item {
@@ -278,7 +285,8 @@ fun SettingsEditScreen(
     onRestoreBackup: (DriveBackupFile, (Boolean, String) -> Unit) -> Unit,
     restoreRequests: List<RestoreRequest>,
     onSubmitRestoreRequest: (String, String, String, String, String, String, String, (Boolean, String) -> Unit) -> Unit,
-    onRefreshRestoreRequests: ((RestoreRequest?) -> Unit) -> Unit
+    onRefreshRestoreRequests: ((RestoreRequest?) -> Unit) -> Unit,
+    onSubmitFeedback: (String, Int?, String, (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(false, "") }
 ) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -324,6 +332,8 @@ fun SettingsEditScreen(
         "supabaseRestore" -> "ড্রাইভের ব্যাকআপ হারিয়ে গেলে রিস্টোর করুন"
         "pin" -> "অ্যাপ লক (PIN)"
         "logout" -> "লগ আউট"
+        "faq" -> "সাধারণ জিজ্ঞাসা (FAQ)"
+        "feedback" -> "মতামত জানান"
         else -> "সেটিংস"
     }
 
@@ -335,7 +345,7 @@ fun SettingsEditScreen(
         topBar = { HisabTopBar(title = title, onBack = onBack) }
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (key) {
@@ -437,6 +447,10 @@ fun SettingsEditScreen(
                             if (message.isNotBlank()) scope.launch { snackbar.showSnackbar(message) }
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text("Drive থেকে রিস্টোর করুন") }
+                }
+                "faq" -> { FaqSection() }
+                "feedback" -> {
+                    FeedbackSection(snackbar = snackbar, onSubmit = onSubmitFeedback, onDone = onBack)
                 }
             }
         }
@@ -1036,4 +1050,97 @@ private fun SetPinDialog(
             TextButton(onClick = onDismiss) { Text("বাতিল") }
         }
     )
+}
+
+
+@Composable
+private fun FaqSection() {
+    val faqs = listOf(
+        "আমার হিসাবের ব্যাকআপ কীভাবে থাকে?" to
+            "আপনার হিসাব ফোনে থাকে এবং ইন্টারনেট থাকলে Supabase ক্লাউডে সিঙ্ক হয়। Google অ্যাকাউন্ট সংযুক্ত থাকলে প্রতিদিন নিজে নিজে Google Drive-এও ব্যাকআপ (hisab-backup.json) আপডেট হয় — আলাদা করে বাটন চাপতে হয় না।",
+        "ফোন হারালে বা অ্যাপ মুছে গেলে হিসাব ফিরবে তো?" to
+            "জী। একই মোবাইল নম্বর, রিকভারি ইমেইল ও PIN দিয়ে আবার লগ ইন করলেই ক্লাউড থেকে হিসাব ফিরে আসবে। Drive ব্যাকআপ থেকেও রিস্টোর করা যায় (সেটিংস → ড্রাইভ থেকে রিস্টোর)।",
+        "PIN ভুলে গেলে কী করব?" to
+            "লগ ইন পেজে PIN ভুলে গেছি অপশনে আপনার রিকভারি ইমেইলে ৬ সংখ্যার কোড যাবে। কোড দিয়ে নতুন PIN সেট করতে পারবেন। তাই রিকভারি ইমেইলটা নিজের সচল Gmail রাখুন।",
+        "ইন্টারনেট ছাড়া অ্যাপ চলবে?" to
+            "জী, হিসাব সম্পূর্ণ অফলাইনে চলে। বিক্রি, বাকি, জমা, খরচ — সব ইন্টারনেট ছাড়াই লেখা যাবে। ইন্টারনেট এলে ক্লাউডে সিঙ্ক হয়ে যাবে।",
+        "ভয়েস দিয়ে হিসাব লিখব কীভাবে?" to
+            "হোম স্ক্রিনের ভয়েস বাটনে চাপ দিয়ে বলুন, যেমন: ‘রহিমের বাকি ৫০০ টাকা’। সংরক্ষণের আগে যাচাই পেজ আসবে — নাম, পণ্য ও টাকা ঠিক করে সংরক্ষণ করুন।",
+        "হালখাতা কীভাবে করব?" to
+            "হালখাতা মেনু থেকে তারিখ ও দাওয়াতের লেখা ঠিক করে কার্ড বানাতে পারবেন এবং গ্রাহকদের পাঠাতে পারবেন। দাওয়াতের লেখা সেটিংস → হালখাতার দাওয়াত টেমপ্লেট থেকে বদলানো যায়।",
+        "বাকির রিমাইন্ডার SMS পাঠালে খরচ হবে?" to
+            "অ্যাপ থেকে সরাসরি SMS পাঠালে আপনার সিম অপারেটরের সাধারণ SMS চার্জ কাটবে। WhatsApp দিয়ে পাঠালে SMS চার্জ লাগবে না।",
+        "আমার হিসাব অন্য কেউ দেখতে পারবে?" to
+            "না। প্রত্যেকের হিসাব আলাদা অ্যাকাউন্টে থাকে, অন্য কোনো ব্যবহারকারী আপনার হিসাব দেখতে পারে না। চাইলে সেটিংস থেকে অ্যাপ লক (PIN) চালু রাখুন।",
+        "মতামত বা সমস্যা জানাব কীভাবে?" to
+            "সেটিংস → মতামত জানান থেকে লিখে পাঠালেই সরাসরি আমাদের কাছে পৌঁছে যাবে। কোনো মেইল অ্যাপ খুলতে হবে না।"
+    )
+    var openIndex by remember { mutableStateOf(-1) }
+    faqs.forEachIndexed { i, (q, a) ->
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, DividerColor),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
+                TextButton(onClick = { openIndex = if (openIndex == i) -1 else i },
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(0.dp)) {
+                    Text(q, color = TextPrimary, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f))
+                    Text(if (openIndex == i) "▲" else "▼", color = TextSecondary)
+                }
+                if (openIndex == i) {
+                    Text(a, color = TextSecondary,
+                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackSection(
+    snackbar: SnackbarHostState,
+    onSubmit: (String, Int?, String, (Boolean, String) -> Unit) -> Unit,
+    onDone: () -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var rating by remember { mutableStateOf(0) }
+    var message by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Text("অ্যাপটি কেমন লাগছে? আপনার মতামত লিখে পাঠান — সরাসরি আমাদের ইমেইলে পৌঁছে যাবে।",
+        color = TextSecondary)
+    OutlinedTextField(value = name, onValueChange = { name = it },
+        label = { Text("আপনার নাম (ঐচ্ছিক)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("রেটিং: ", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+        (1..5).forEach { star ->
+            IconButton(onClick = { rating = if (rating == star) 0 else star }) {
+                Icon(
+                    imageVector = if (star <= rating)
+                        androidx.compose.material.icons.Icons.Default.Star
+                    else androidx.compose.material.icons.Icons.Outlined.StarBorder,
+                    contentDescription = "$star তারা",
+                    tint = if (star <= rating) Color(0xFFF5A623) else TextSecondary
+                )
+            }
+        }
+    }
+    OutlinedTextField(value = message, onValueChange = { message = it },
+        label = { Text("আপনার মতামত লিখুন") }, minLines = 4,
+        modifier = Modifier.fillMaxWidth())
+    Button(
+        enabled = message.isNotBlank() && !sending,
+        onClick = {
+            sending = true
+            onSubmit(name, if (rating == 0) null else rating, message) { success, msg ->
+                sending = false
+                scope.launch { snackbar.showSnackbar(msg) }
+                if (success) onDone()
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text(if (sending) "পাঠানো হচ্ছে…" else "মতামত পাঠান") }
 }

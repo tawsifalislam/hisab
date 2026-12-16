@@ -367,7 +367,8 @@ fun HisabNavGraph(
                 onRestoreBackup = vm::restoreFromBackup,
                 restoreRequests = restoreRequests,
                 onSubmitRestoreRequest = vm::submitRestoreRequest,
-                onRefreshRestoreRequests = vm::refreshRestoreRequests
+                onRefreshRestoreRequests = vm::refreshRestoreRequests,
+                onSubmitFeedback = vm::submitFeedback
             )
         }
     }
